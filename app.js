@@ -38,6 +38,7 @@ function uid() {
     || ('id-' + Date.now() + '-' + Math.floor(Math.random() * 1e9));
 }
 function keyLabel(pc) {
+  if (!Number.isInteger(pc)) return '?';
   const k = Chords.KEYS.find(k => k.pc === Chords.mod12(pc));
   return k ? k.label : '?';
 }
@@ -104,10 +105,12 @@ function refreshCards() {
   const q = searchQuery.toLowerCase();
   const list = songs
     .filter(s => (s.titre + ' ' + (s.auteur || '')).toLowerCase().includes(q))
-    .sort((a, b) => a.titre.localeCompare(b.titre, 'fr'));
+    .sort((a, b) => (a.titre || '').localeCompare(b.titre || '', 'fr'));
+  const emptyMsg = songs.length === 0
+    ? '<p class="empty">Aucun chant. Cliquez sur « + Nouveau morceau » pour commencer, ou importez un recueil.</p>'
+    : `<p class="empty">Aucun résultat pour « ${esc(searchQuery)} ».</p>`;
   document.querySelector('#view-list .cards').innerHTML =
-    list.map(cardHTML).join('')
-    || '<p class="empty">Aucun chant. Cliquez sur « + Nouveau morceau » pour commencer, ou importez un recueil.</p>';
+    list.map(cardHTML).join('') || emptyMsg;
 }
 
 function renderList() {
