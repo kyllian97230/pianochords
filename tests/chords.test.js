@@ -142,6 +142,44 @@ check('marqueurs insensibles à la casse', Chords.parseBody('{REFRAIN}\ntexte\n{
 check('corps vide', Chords.parseBody(''), []);
 check('retours Windows tolérés', Chords.parseBody('a\r\nb')[0].lines.length, 2);
 
+// --- isChordLine ---
+check('ligne d accords', Chords.isChordLine('Sol   Do  Rém7'), true);
+check('ligne d accords internationale', Chords.isChordLine('G  C  Dm7'), true);
+check('ligne de paroles', Chords.isChordLine('À genoux devant toi'), false);
+check('ligne mixte', Chords.isChordLine('Sol devant toi'), false);
+check('ligne vide', Chords.isChordLine(''), false);
+check('espaces seuls', Chords.isChordLine('   '), false);
+
+// --- gridToBrackets ---
+// NB : colonnes exactes — 'Do Sol' place Sol en colonne 3 ; 'Do   Sol' (3 espaces) en colonne 5.
+check('fusion simple',
+  Chords.gridToBrackets('Do Sol\nLa-bas'),
+  '[Do]La-[Sol]bas');
+check('accord au-delà de la fin des paroles',
+  Chords.gridToBrackets('Do   Sol\nCourt'),
+  '[Do]Court[Sol]');
+check('paroles sans accords conservées',
+  Chords.gridToBrackets('Premier couplet :\nSol\nMa ligne'),
+  'Premier couplet :\n[Sol]Ma ligne');
+check('ligne d accords orpheline (suivie d une vide)',
+  Chords.gridToBrackets('Sol  Do\n\ntexte'),
+  '[Sol] [Do]\n\ntexte');
+check('ligne d accords orpheline (fin de texte)',
+  Chords.gridToBrackets('Sol  Do'),
+  '[Sol] [Do]');
+check('deux paires successives',
+  Chords.gridToBrackets('Do\nUn\nSol\nDeux'),
+  '[Do]Un\n[Sol]Deux');
+check('deux lignes d accords successives',
+  Chords.gridToBrackets('Do  Fa\nSol\nParoles'),
+  '[Do] [Fa]\n[Sol]Paroles');
+check('retours Windows tolérés',
+  Chords.gridToBrackets('Sol\r\nParoles'),
+  '[Sol]Paroles');
+check('accord en milieu de mot préservé',
+  Chords.gridToBrackets('   Mi\nGloire'),
+  'Glo[Mi]ire');
+
 // --- BILAN ---
 console.log(`${passed} réussite(s), ${failed} échec(s)`);
 if (failed) process.exit(1);

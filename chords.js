@@ -127,7 +127,45 @@
     return blocks;
   }
 
-  const Chords = { mod12, parseNote, parseChord, SUFFIXES, noteName, keyUsesFlats, renderChord, KEYS, parseLine, parseBody };
+  // Vrai si tous les jetons non vides de la ligne sont des accords reconnus.
+  function isChordLine(line) {
+    const tokens = line.trim().split(/\s+/).filter(Boolean);
+    if (!tokens.length) return false;
+    return tokens.every(t => parseChord(t) !== null);
+  }
+
+  // Convertit un texte « ligne d'accords au-dessus / ligne de paroles » en format crochets.
+  // Les accords sont insérés à la colonne où ils commencent (de droite à gauche
+  // pour ne pas décaler les colonnes suivantes).
+  function gridToBrackets(text) {
+    const lines = String(text || '').replace(/\r\n?/g, '\n').split('\n');
+    const out = [];
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      if (!isChordLine(line)) { out.push(line); continue; }
+      const next = lines[i + 1];
+      if (next === undefined || !next.trim() || isChordLine(next)) {
+        out.push(line.trim().split(/\s+/).map(t => '[' + t + ']').join(' '));
+        continue;
+      }
+      const chords = [];
+      const re = /\S+/g;
+      let m;
+      while ((m = re.exec(line)) !== null) chords.push({ col: m.index, tok: m[0] });
+      let merged = next;
+      for (let c = chords.length - 1; c >= 0; c--) {
+        const { col, tok } = chords[c];
+        const insert = '[' + tok + ']';
+        if (col >= merged.length) merged = merged + ' '.repeat(col - merged.length) + insert;
+        else merged = merged.slice(0, col) + insert + merged.slice(col);
+      }
+      out.push(merged);
+      i++; // la ligne de paroles est consommée
+    }
+    return out.join('\n');
+  }
+
+  const Chords = { mod12, parseNote, parseChord, SUFFIXES, noteName, keyUsesFlats, renderChord, KEYS, parseLine, parseBody, isChordLine, gridToBrackets };
   if (typeof module !== 'undefined' && module.exports) module.exports = Chords;
   else (typeof window !== 'undefined' ? window : globalThis).Chords = Chords;
 })();
