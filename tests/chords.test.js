@@ -186,6 +186,40 @@ check('tabulation = taquet de 8 colonnes',
   Chords.gridToBrackets('Do\tSol\nJesus est ici'),
   '[Do]Jesus es[Sol]t ici');
 
+// --- chordPositions ---
+const posMi = Chords.chordPositions(Chords.parseChord('Mi'), 0);
+check('triade : 3 positions', posMi.length, 3);
+check('Mi fondamentale', posMi[0],
+  { label: 'Position fondamentale', notes: [4, 8, 11], fingering: [1, 3, 5] });
+check('Mi 1er renversement', posMi[1],
+  { label: '1er renversement', notes: [8, 11, 16], fingering: [1, 2, 5] });
+check('Mi 2e renversement', posMi[2],
+  { label: '2e renversement', notes: [11, 16, 20], fingering: [1, 3, 5] });
+
+const posDo = Chords.chordPositions(Chords.parseChord('Do'), 0);
+check('Do fondamentale', posDo[0].notes, [0, 4, 7]);
+check('Do 1er renversement', posDo[1].notes, [4, 7, 12]);
+check('Do 2e renversement', posDo[2].notes, [7, 12, 16]);
+
+check('mineur', Chords.chordPositions(Chords.parseChord('Lam'), 0)[0].notes, [9, 12, 16]);
+check('sus4', Chords.chordPositions(Chords.parseChord('Solsus4'), 0)[0].notes, [7, 12, 14]);
+
+const pos7 = Chords.chordPositions(Chords.parseChord('Sol7'), 0);
+check('4 sons : 4 positions', pos7.length, 4);
+check('Sol7 fondamentale', pos7[0],
+  { label: 'Position fondamentale', notes: [7, 11, 14, 17], fingering: [1, 2, 3, 5] });
+check('Sol7 3e renversement sans doigté', pos7[3].fingering, null);
+check('Sol7 3e renversement notes', pos7[3].notes, [5, 7, 11, 14]);
+
+check('transposition appliquée', Chords.chordPositions(Chords.parseChord('Do'), 2)[0].notes, [2, 6, 9]);
+check('2 sons : fondamentale seule', Chords.chordPositions(Chords.parseChord('Do5'), 0).length, 1);
+check('doigté 2 sons', Chords.chordPositions(Chords.parseChord('Do5'), 0)[0].fingering, [1, 5]);
+check('5 sons : fondamentale seule', Chords.chordPositions(Chords.parseChord('Do9'), 0).length, 1);
+check('5 sons sans doigté', Chords.chordPositions(Chords.parseChord('Do9'), 0)[0].fingering, null);
+check('dim7', Chords.chordPositions(Chords.parseChord('Sidim7'), 0)[0].notes, [11, 14, 17, 20]);
+check('aug', Chords.chordPositions(Chords.parseChord('Doaug'), 0)[0].notes, [0, 4, 8]);
+check('basse ignorée pour les positions', Chords.chordPositions(Chords.parseChord('Do/Mi'), 0)[0].notes, [0, 4, 7]);
+
 // --- BILAN ---
 console.log(`${passed} réussite(s), ${failed} échec(s)`);
 if (failed) process.exit(1);

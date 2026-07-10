@@ -175,7 +175,51 @@
     return out.join('\n');
   }
 
-  const Chords = { mod12, parseNote, parseChord, SUFFIXES, noteName, keyUsesFlats, renderChord, KEYS, parseLine, parseBody, isChordLine, gridToBrackets };
+  // Intervalles (demi-tons depuis la fondamentale) par suffixe.
+  const CHORD_INTERVALS = {
+    '': [0, 4, 7], 'm': [0, 3, 7], '2': [0, 2, 7], 'sus2': [0, 2, 7],
+    '4': [0, 5, 7], 'sus4': [0, 5, 7], '5': [0, 7],
+    '6': [0, 4, 7, 9], 'm6': [0, 3, 7, 9], '7': [0, 4, 7, 10], 'm7': [0, 3, 7, 10],
+    'maj7': [0, 4, 7, 11], 'M7': [0, 4, 7, 11], '7M': [0, 4, 7, 11],
+    '7sus4': [0, 5, 7, 10], 'dim': [0, 3, 6], 'dim7': [0, 3, 6, 9],
+    'aug': [0, 4, 8], '+': [0, 4, 8], 'add9': [0, 4, 7, 14],
+    '9': [0, 4, 7, 10, 14], 'm9': [0, 3, 7, 10, 14], 'm7b5': [0, 3, 6, 10],
+    '11': [0, 5, 7, 10], '13': [0, 4, 7, 10, 21],
+  };
+
+  // Doigtés main droite standard.
+  function fingeringFor(n, inversion) {
+    if (n === 3) return [[1, 3, 5], [1, 2, 5], [1, 3, 5]][inversion] || null;
+    if (n === 4 && inversion === 0) return [1, 2, 3, 5];
+    if (n === 2) return [1, 5];
+    return null;
+  }
+
+  // Positions jouables d'un accord (transposé de delta) : fondamentale + renversements.
+  // Notes = hauteurs absolues depuis Do de la première octave (peuvent dépasser 11).
+  function chordPositions(chord, delta) {
+    const intervals = CHORD_INTERVALS[chord.suffix];
+    if (!intervals) return null;
+    const rootPc = mod12(chord.root + (delta || 0));
+    const n = intervals.length;
+    const positions = [{
+      label: 'Position fondamentale',
+      notes: intervals.map(iv => rootPc + iv),
+      fingering: fingeringFor(n, 0),
+    }];
+    if (n === 3 || n === 4) {
+      const labels = ['1er renversement', '2e renversement', '3e renversement'];
+      let cur = positions[0].notes;
+      for (let inv = 1; inv < n; inv++) {
+        cur = cur.slice(1).concat(cur[0] + 12);
+        while (cur[0] >= 12) cur = cur.map(x => x - 12);
+        positions.push({ label: labels[inv - 1], notes: cur, fingering: fingeringFor(n, inv) });
+      }
+    }
+    return positions;
+  }
+
+  const Chords = { mod12, parseNote, parseChord, SUFFIXES, noteName, keyUsesFlats, renderChord, KEYS, parseLine, parseBody, isChordLine, gridToBrackets, CHORD_INTERVALS, chordPositions };
   if (typeof module !== 'undefined' && module.exports) module.exports = Chords;
   else (typeof window !== 'undefined' ? window : globalThis).Chords = Chords;
 })();
