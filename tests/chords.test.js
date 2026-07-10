@@ -219,6 +219,10 @@ check('5 sons sans doigté', Chords.chordPositions(Chords.parseChord('Do9'), 0)[
 check('dim7', Chords.chordPositions(Chords.parseChord('Sidim7'), 0)[0].notes, [11, 14, 17, 20]);
 check('aug', Chords.chordPositions(Chords.parseChord('Doaug'), 0)[0].notes, [0, 4, 8]);
 check('basse ignorée pour les positions', Chords.chordPositions(Chords.parseChord('Do/Mi'), 0)[0].notes, [0, 4, 7]);
+check('add9 : fondamentale seule (9e hors octave)', Chords.chordPositions(Chords.parseChord('Doadd9'), 0).length, 1);
+check('add9 notes', Chords.chordPositions(Chords.parseChord('Doadd9'), 0)[0].notes, [0, 4, 7, 14]);
+check('add9 sans doigté (écart injouable)', Chords.chordPositions(Chords.parseChord('Doadd9'), 0)[0].fingering, null);
+check('chordPositions null-safe', Chords.chordPositions(null, 0), null);
 
 // --- BILAN ---
 console.log(`${passed} réussite(s), ${failed} échec(s)`);

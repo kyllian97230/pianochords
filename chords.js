@@ -198,16 +198,19 @@
   // Positions jouables d'un accord (transposé de delta) : fondamentale + renversements.
   // Notes = hauteurs absolues depuis Do de la première octave (peuvent dépasser 11).
   function chordPositions(chord, delta) {
+    if (!chord) return null;
     const intervals = CHORD_INTERVALS[chord.suffix];
     if (!intervals) return null;
     const rootPc = mod12(chord.root + (delta || 0));
     const n = intervals.length;
+    // Les accords dont un intervalle sort de l'octave (add9) ne sont pas renversés et n'ont pas de doigté suggéré.
+    const compact = intervals[intervals.length - 1] < 12;
     const positions = [{
       label: 'Position fondamentale',
       notes: intervals.map(iv => rootPc + iv),
-      fingering: fingeringFor(n, 0),
+      fingering: compact ? fingeringFor(n, 0) : null,
     }];
-    if (n === 3 || n === 4) {
+    if ((n === 3 || n === 4) && compact) {
       const labels = ['1er renversement', '2e renversement', '3e renversement'];
       let cur = positions[0].notes;
       for (let inv = 1; inv < n; inv++) {
