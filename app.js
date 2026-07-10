@@ -79,6 +79,53 @@ function showView(id) {
   document.getElementById('nav-accords').classList.toggle('active', id === 'view-chords');
 }
 
+/* ---------- Export / Import ---------- */
+function exportSongs() {
+  const blob = new Blob([JSON.stringify({ version: 1, songs }, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'mes-cantiques.json';
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+function importSongs(file) {
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const data = JSON.parse(reader.result);
+      const incoming = Array.isArray(data) ? data : data.songs;
+      if (!Array.isArray(incoming)) throw new Error('format inattendu');
+      let added = 0, skipped = 0;
+      for (const raw of incoming) {
+        if (!raw || typeof raw.titre !== 'string' || typeof raw.corps !== 'string') { skipped++; continue; }
+        const dup = songs.find(s => s.titre === raw.titre);
+        if (dup && dup.corps === raw.corps) { skipped++; continue; }
+        const origine = Number.isInteger(raw.tonaliteOrigine) ? Chords.mod12(raw.tonaliteOrigine) : 0;
+        songs.push({
+          id: uid(),
+          titre: dup ? raw.titre + ' (importé)' : raw.titre,
+          auteur: typeof raw.auteur === 'string' ? raw.auteur : '',
+          reference: typeof raw.reference === 'string' ? raw.reference : '',
+          categorie: typeof raw.categorie === 'string' ? raw.categorie : '',
+          bpm: Number.isFinite(raw.bpm) ? raw.bpm : null,
+          tags: Array.isArray(raw.tags) ? raw.tags.filter(t => typeof t === 'string') : [],
+          tonaliteOrigine: origine,
+          tonaliteAffichage: Number.isInteger(raw.tonaliteAffichage) ? Chords.mod12(raw.tonaliteAffichage) : origine,
+          corps: raw.corps,
+        });
+        added++;
+      }
+      saveSongs();
+      refreshCards();
+      alert(`${added} chant(s) importé(s)` + (skipped ? `, ${skipped} ignoré(s) (doublons ou invalides)` : '') + '.');
+    } catch (err) {
+      alert('Fichier invalide : import annulé, aucun chant modifié.');
+    }
+  };
+  reader.readAsText(file);
+}
+
 /* ---------- Vues (implémentées dans les tâches suivantes) ---------- */
 function cardHTML(s) {
   return `
@@ -161,7 +208,13 @@ function renderList() {
       }
     }
   });
-  // Export / import branchés en Task 12 ; boutons inertes en attendant.
+  document.getElementById('btn-export').addEventListener('click', exportSongs);
+  document.getElementById('btn-import').addEventListener('click', () =>
+    document.getElementById('import-file').click());
+  document.getElementById('import-file').addEventListener('change', e => {
+    if (e.target.files[0]) importSongs(e.target.files[0]);
+    e.target.value = '';
+  });
 }
 function renderEditor() {
   const s = editingId ? getSong(editingId) : null;
