@@ -12,7 +12,13 @@ function loadSongs() {
     return [];
   }
 }
-function saveSongs() { localStorage.setItem(STORAGE_KEY, JSON.stringify(songs)); }
+function saveSongs() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(songs));
+  } catch (e) {
+    alert('Impossible d\'enregistrer (stockage plein ou indisponible). Vos dernières modifications ne sont pas sauvegardées.');
+  }
+}
 
 let songs = loadSongs();
 let editingId = null;    // chant en cours d'édition (null = nouveau)
@@ -73,8 +79,86 @@ function showView(id) {
 }
 
 /* ---------- Vues (implémentées dans les tâches suivantes) ---------- */
+function cardHTML(s) {
+  return `
+    <article class="card" data-id="${esc(s.id)}">
+      <div class="card-head">
+        <h3 class="card-title" data-action="open">${esc(s.titre)}</h3>
+        <span class="badge">${keyLabel(s.tonaliteOrigine)}</span>
+      </div>
+      ${s.auteur ? `<p class="card-author">${esc(s.auteur)}</p>` : ''}
+      <div class="card-meta">
+        ${s.bpm ? `<span class="meta">🕐 ${esc(s.bpm)} BPM</span>` : ''}
+        ${s.categorie ? `<span class="chip chip-cat">${esc(s.categorie)}</span>` : ''}
+        ${(s.tags || []).map(t => `<span class="chip">${esc(t)}</span>`).join('')}
+      </div>
+      <div class="card-actions">
+        <button class="btn btn-small" data-action="open">Ouvrir</button>
+        <button class="btn btn-small" data-action="edit">Modifier</button>
+        <button class="btn btn-small btn-danger" data-action="delete">Supprimer</button>
+      </div>
+    </article>`;
+}
+
+function refreshCards() {
+  const q = searchQuery.toLowerCase();
+  const list = songs
+    .filter(s => (s.titre + ' ' + (s.auteur || '')).toLowerCase().includes(q))
+    .sort((a, b) => a.titre.localeCompare(b.titre, 'fr'));
+  document.querySelector('#view-list .cards').innerHTML =
+    list.map(cardHTML).join('')
+    || '<p class="empty">Aucun chant. Cliquez sur « + Nouveau morceau » pour commencer, ou importez un recueil.</p>';
+}
+
 function renderList() {
-  document.getElementById('view-list').innerHTML = '<p class="empty">Liste — à venir (Task 8)</p>';
+  document.getElementById('view-list').innerHTML = `
+    <div class="page-head">
+      <h1>🎵 Mes Partitions</h1>
+      <p class="subtitle">Gérez vos morceaux et accords de piano</p>
+    </div>
+    <div class="toolbar">
+      <input id="search" type="search" placeholder="Rechercher un morceau…" value="${esc(searchQuery)}">
+      <button id="btn-new" class="btn btn-primary">+ Nouveau morceau</button>
+    </div>
+    <div class="cards"></div>
+    <div class="io-bar">
+      <button id="btn-export" class="btn">⬇ Exporter le recueil</button>
+      <button id="btn-import" class="btn">⬆ Importer</button>
+      <input id="import-file" type="file" accept=".json,application/json" hidden>
+    </div>`;
+  refreshCards();
+  document.getElementById('search').addEventListener('input', e => {
+    searchQuery = e.target.value;
+    refreshCards();
+  });
+  document.getElementById('btn-new').addEventListener('click', () => {
+    editingId = null;
+    renderEditor();
+    showView('view-editor');
+  });
+  document.querySelector('#view-list .cards').addEventListener('click', e => {
+    const btn = e.target.closest('[data-action]');
+    if (!btn) return;
+    const id = btn.closest('.card').dataset.id;
+    const song = getSong(id);
+    if (!song) return;
+    if (btn.dataset.action === 'open') {
+      currentSongId = id;
+      renderSong();
+      showView('view-song');
+    } else if (btn.dataset.action === 'edit') {
+      editingId = id;
+      renderEditor();
+      showView('view-editor');
+    } else if (btn.dataset.action === 'delete') {
+      if (confirm(`Supprimer « ${song.titre} » ?`)) {
+        songs = songs.filter(s => s.id !== id);
+        saveSongs();
+        refreshCards();
+      }
+    }
+  });
+  // Export / import branchés en Task 12 ; boutons inertes en attendant.
 }
 function renderEditor() {
   document.getElementById('view-editor').innerHTML = '<p class="empty">Éditeur — à venir (Task 9)</p>';
