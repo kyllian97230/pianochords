@@ -253,7 +253,62 @@ function renderEditor() {
   });
 }
 function renderSong() {
-  document.getElementById('view-song').innerHTML = '<p class="empty">Chant — à venir (Task 10)</p>';
+  const s = getSong(currentSongId);
+  if (!s) { renderList(); showView('view-list'); return; }
+  const delta = Chords.mod12(s.tonaliteAffichage - s.tonaliteOrigine);
+  const signed = delta > 6 ? delta - 12 : delta;
+  const useFlats = Chords.keyUsesFlats(s.tonaliteAffichage);
+  const options = Chords.KEYS.map(k =>
+    `<option value="${k.pc}"${k.pc === s.tonaliteAffichage ? ' selected' : ''}>${k.label}${k.pc === s.tonaliteOrigine ? ' (originale)' : ''}</option>`).join('');
+  document.getElementById('view-song').innerHTML = `
+    <button class="btn btn-link" id="btn-back">← Retour</button>
+    <div class="song-head">
+      <h1>${esc(s.titre)}</h1>
+      <p class="card-author">${esc(s.auteur || '')}${s.reference ? ' · ' + esc(s.reference) : ''}</p>
+      <div class="card-meta">
+        ${s.categorie ? `<span class="chip chip-cat">${esc(s.categorie)}</span>` : ''}
+        ${s.bpm ? `<span class="meta">🕐 ${esc(s.bpm)} BPM</span>` : ''}
+        <button id="btn-song-edit" class="btn btn-small">Modifier</button>
+      </div>
+    </div>
+    <div class="toolbar song-toolbar">
+      <label>Tonalité <select id="sv-key">${options}</select></label>
+      <span class="transpose">
+        <button id="sv-down" class="btn btn-small" title="Un demi-ton plus bas">▼</button>
+        <span class="delta">${signed > 0 ? '+' + signed : signed}</span>
+        <button id="sv-up" class="btn btn-small" title="Un demi-ton plus haut">▲</button>
+      </span>
+      <span class="fontsize">
+        <button id="sv-smaller" class="btn btn-small">A−</button>
+        <button id="sv-bigger" class="btn btn-small">A+</button>
+      </span>
+    </div>
+    <div id="sv-body" class="song-body" style="font-size:${fontScale}em">${renderBody(s.corps, delta, useFlats, false)}</div>
+    <div id="sv-panel" class="diagram-panel hidden"></div>`;
+
+  const setKey = (pc) => {
+    s.tonaliteAffichage = Chords.mod12(pc);
+    saveSongs();
+    renderSong();
+  };
+  document.getElementById('sv-key').addEventListener('change', e => setKey(Number(e.target.value)));
+  document.getElementById('sv-down').addEventListener('click', () => setKey(s.tonaliteAffichage - 1));
+  document.getElementById('sv-up').addEventListener('click', () => setKey(s.tonaliteAffichage + 1));
+  document.getElementById('sv-smaller').addEventListener('click', () => {
+    fontScale = Math.max(0.7, Math.round((fontScale - 0.1) * 10) / 10);
+    document.getElementById('sv-body').style.fontSize = fontScale + 'em';
+  });
+  document.getElementById('sv-bigger').addEventListener('click', () => {
+    fontScale = Math.min(1.8, Math.round((fontScale + 0.1) * 10) / 10);
+    document.getElementById('sv-body').style.fontSize = fontScale + 'em';
+  });
+  document.getElementById('btn-back').addEventListener('click', () => { renderList(); showView('view-list'); });
+  document.getElementById('btn-song-edit').addEventListener('click', () => {
+    editingId = s.id;
+    renderEditor();
+    showView('view-editor');
+  });
+  // Clic sur un accord → diagrammes (branché en Task 11).
 }
 function renderChordsPage() {
   document.getElementById('view-chords').innerHTML = '<p class="empty">Accords — à venir (Task 11)</p>';
