@@ -112,6 +112,36 @@ const gb = Chords.parseChord('G/B');
 check('basse transposée', Chords.renderChord(gb, 2, false), 'La/Do#');
 check('basse bémol', Chords.renderChord(gb, 3, true), 'Sib/Ré');
 
+// --- parseLine : segments accord/texte ---
+check('ligne sans accord', Chords.parseLine('Intro douce'),
+  [{ chordRaw: null, chord: null, text: 'Intro douce' }]);
+check('ligne accords + texte', Chords.parseLine('[Sol]À ge[Do]noux'),
+  [{ chordRaw: 'Sol', chord: { root: 7, suffix: '', bass: null }, text: 'À ge' },
+   { chordRaw: 'Do', chord: { root: 0, suffix: '', bass: null }, text: 'noux' }]);
+check('texte avant le premier accord', Chords.parseLine('Oh [Sol]oui'),
+  [{ chordRaw: null, chord: null, text: 'Oh ' },
+   { chordRaw: 'Sol', chord: { root: 7, suffix: '', bass: null }, text: 'oui' }]);
+check('accord invalide conservé', Chords.parseLine('[Xyz]la la'),
+  [{ chordRaw: 'Xyz', chord: null, text: 'la la' }]);
+check('accord final sans texte', Chords.parseLine('fin[Ré]'),
+  [{ chordRaw: null, chord: null, text: 'fin' },
+   { chordRaw: 'Ré', chord: { root: 2, suffix: '', bass: null }, text: '' }]);
+check('ligne vide', Chords.parseLine(''),
+  [{ chordRaw: null, chord: null, text: '' }]);
+
+// --- parseBody : blocs et refrain ---
+const body = Chords.parseBody('[Sol]Couplet un\n\n{refrain}\n[Lam]Mon refrain\n{fin}\n[Sol]Couplet deux');
+check('3 blocs', body.length, 3);
+check('bloc 1 normal', body[0].refrain, false);
+check('bloc 2 refrain', body[1].refrain, true);
+check('bloc 3 normal', body[2].refrain, false);
+check('bloc 1 : 2 lignes (couplet + vide)', body[0].lines.length, 2);
+check('bloc 2 : 1 ligne', body[1].lines.length, 1);
+check('contenu refrain', body[1].lines[0][0].chordRaw, 'Lam');
+check('marqueurs insensibles à la casse', Chords.parseBody('{REFRAIN}\ntexte\n{Fin}')[0].refrain, true);
+check('corps vide', Chords.parseBody(''), []);
+check('retours Windows tolérés', Chords.parseBody('a\r\nb')[0].lines.length, 2);
+
 // --- BILAN ---
 console.log(`${passed} réussite(s), ${failed} échec(s)`);
 if (failed) process.exit(1);

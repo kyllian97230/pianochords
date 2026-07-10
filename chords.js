@@ -86,7 +86,48 @@
     return root + chord.suffix + bass;
   }
 
-  const Chords = { mod12, parseNote, parseChord, SUFFIXES, noteName, keyUsesFlats, renderChord, KEYS };
+  // Découpe une ligne en segments { chordRaw, chord, text }.
+  // Chaque segment porte l'accord qui précède son texte (chordRaw null = texte sans accord).
+  function parseLine(line) {
+    const segments = [];
+    const re = /\[([^\]]*)\]/g;
+    let m, prevEnd = 0, prevChord = null;
+    while ((m = re.exec(line)) !== null) {
+      segments.push({
+        chordRaw: prevChord,
+        chord: prevChord === null ? null : parseChord(prevChord),
+        text: line.slice(prevEnd, m.index),
+      });
+      prevChord = m[1];
+      prevEnd = re.lastIndex;
+    }
+    segments.push({
+      chordRaw: prevChord,
+      chord: prevChord === null ? null : parseChord(prevChord),
+      text: line.slice(prevEnd),
+    });
+    if (segments.length > 1 && segments[0].chordRaw === null && segments[0].text === '') segments.shift();
+    return segments;
+  }
+
+  // Découpe un corps en blocs { refrain, lines } selon les marqueurs {refrain}/{fin}.
+  function parseBody(corps) {
+    const blocks = [];
+    let current = { refrain: false, lines: [] };
+    const flush = () => { if (current.lines.length) blocks.push(current); };
+    const lines = String(corps || '').replace(/\r\n?/g, '\n').split('\n');
+    if (lines.length === 1 && lines[0] === '') return [];
+    for (const line of lines) {
+      const marker = line.trim().toLowerCase();
+      if (marker === '{refrain}') { flush(); current = { refrain: true, lines: [] }; continue; }
+      if (marker === '{fin}') { flush(); current = { refrain: false, lines: [] }; continue; }
+      current.lines.push(parseLine(line));
+    }
+    flush();
+    return blocks;
+  }
+
+  const Chords = { mod12, parseNote, parseChord, SUFFIXES, noteName, keyUsesFlats, renderChord, KEYS, parseLine, parseBody };
   if (typeof module !== 'undefined' && module.exports) module.exports = Chords;
   else (typeof window !== 'undefined' ? window : globalThis).Chords = Chords;
 })();
