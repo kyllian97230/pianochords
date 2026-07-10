@@ -7,25 +7,33 @@
     ['c', 0], ['d', 2], ['e', 4], ['f', 5], ['g', 7], ['a', 9], ['b', 11],
   ];
 
+  // Liste blanche assumée : °, min, M seul, bb/x (doubles altérations), 7b9… ne sont pas reconnus.
   const SUFFIXES = new Set(['', 'm', '2', '4', '5', '6', '7', '9', '11', '13',
     'm6', 'm7', 'm9', 'maj7', 'M7', '7M', 'sus2', 'sus4', '7sus4',
     'dim', 'dim7', 'aug', '+', 'add9', 'm7b5']);
 
   function mod12(n) { return ((n % 12) + 12) % 12; }
 
-  // Analyse une note en début de chaîne ; rend { pc, length } ou null.
-  function parseNote(s) {
+  // Rend LA LISTE de tous les matchs possibles { pc, length } en début de chaîne,
+  // dans l'ordre de ROOT_TOKENS (altération #/b appliquée le cas échéant).
+  function parseNoteCandidates(s) {
     const lower = s.toLowerCase();
+    const candidates = [];
     for (const [tok, pc] of ROOT_TOKENS) {
       if (lower.startsWith(tok)) {
         let length = tok.length, val = pc;
-        const acc = s[length];
+        const acc = lower[length];
         if (acc === '#') { val = mod12(val + 1); length++; }
         else if (acc === 'b') { val = mod12(val - 1); length++; }
-        return { pc: val, length };
+        candidates.push({ pc: val, length });
       }
     }
-    return null;
+    return candidates;
+  }
+
+  // Analyse une note en début de chaîne ; rend { pc, length } ou null.
+  function parseNote(s) {
+    return parseNoteCandidates(s)[0] ?? null;
   }
 
   // Analyse un accord complet ; rend { root, suffix, bass } ou null.
@@ -36,10 +44,14 @@
     const slash = raw.indexOf('/');
     const main = slash === -1 ? raw : raw.slice(0, slash);
     const bassRaw = slash === -1 ? null : raw.slice(slash + 1);
-    const note = parseNote(main);
+    // Essaie chaque candidat racine : le premier dont le suffixe résiduel est connu gagne
+    // (ex. « Faug » : « fa »+« ug » échoue, mais « f »+« aug » réussit).
+    let note = null, suffix = null;
+    for (const cand of parseNoteCandidates(main)) {
+      const rest = main.slice(cand.length);
+      if (SUFFIXES.has(rest)) { note = cand; suffix = rest; break; }
+    }
     if (!note) return null;
-    const suffix = main.slice(note.length);
-    if (!SUFFIXES.has(suffix)) return null;
     let bass = null;
     if (bassRaw !== null) {
       const b = parseNote(bassRaw);

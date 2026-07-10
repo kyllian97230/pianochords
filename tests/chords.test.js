@@ -28,6 +28,8 @@ check('Bb', Chords.parseChord('Bb'), { root: 10, suffix: '', bass: null });
 check('Lab', Chords.parseChord('Lab'), { root: 8, suffix: '', bass: null });
 check('Do# ', Chords.parseChord('Do#'), { root: 1, suffix: '', bass: null });
 check('Dob = Si', Chords.parseChord('Dob'), { root: 11, suffix: '', bass: null });
+check('bémol en majuscules', Chords.parseChord('LAB'), { root: 8, suffix: '', bass: null });
+check('SIB majuscules', Chords.parseChord('SIB'), { root: 10, suffix: '', bass: null });
 
 // --- suffixes ---
 check('Lam', Chords.parseChord('Lam'), { root: 9, suffix: 'm', bass: null });
@@ -47,6 +49,8 @@ check('Miadd9', Chords.parseChord('Miadd9'), { root: 4, suffix: 'add9', bass: nu
 check('Sol5', Chords.parseChord('Sol5'), { root: 7, suffix: '5', bass: null });
 check('La13', Chords.parseChord('La13'), { root: 9, suffix: '13', bass: null });
 check('Sim7b5', Chords.parseChord('Sim7b5'), { root: 11, suffix: 'm7b5', bass: null });
+check('Faug international', Chords.parseChord('Faug'), { root: 5, suffix: 'aug', bass: null });
+check('Fadd9 international', Chords.parseChord('Fadd9'), { root: 5, suffix: 'add9', bass: null });
 
 // --- basses ---
 check('Sol/Si', Chords.parseChord('Sol/Si'), { root: 7, suffix: '', bass: 11 });
