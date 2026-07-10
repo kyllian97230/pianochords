@@ -423,3 +423,9 @@ document.getElementById('nav-partitions').addEventListener('click', () => { rend
 document.getElementById('nav-accords').addEventListener('click', () => { renderChordsPage(); showView('view-chords'); });
 renderList();
 showView('view-list');
+
+/* ---------- PWA ---------- */
+if ('serviceWorker' in navigator
+    && (location.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(location.hostname))) {
+  navigator.serviceWorker.register('./sw.js').catch(() => {});
+}
