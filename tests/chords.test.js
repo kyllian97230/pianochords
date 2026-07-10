@@ -69,6 +69,49 @@ check('basse avec suffixe refusée', Chords.parseChord('Sol/Sim'), null);
 check('non-chaîne', Chords.parseChord(null), null);
 check('espaces autour tolérés', Chords.parseChord(' Sol7 '), { root: 7, suffix: '7', bass: null });
 
+// --- noteName : rendu français ---
+check('0 = Do', Chords.noteName(0, false), 'Do');
+check('1 dièse', Chords.noteName(1, false), 'Do#');
+check('1 bémol', Chords.noteName(1, true), 'Réb');
+check('6 dièse', Chords.noteName(6, false), 'Fa#');
+check('6 bémol', Chords.noteName(6, true), 'Solb');
+check('10 bémol', Chords.noteName(10, true), 'Sib');
+check('11 = Si', Chords.noteName(11, false), 'Si');
+check('modulo négatif', Chords.noteName(-1, false), 'Si');
+check('modulo > 11', Chords.noteName(12, false), 'Do');
+
+// --- keyUsesFlats ---
+check('Fa bémolisée', Chords.keyUsesFlats(5), true);
+check('Sib bémolisée', Chords.keyUsesFlats(10), true);
+check('Mib bémolisée', Chords.keyUsesFlats(3), true);
+check('Lab bémolisée', Chords.keyUsesFlats(8), true);
+check('Réb bémolisée', Chords.keyUsesFlats(1), true);
+check('Do diésée', Chords.keyUsesFlats(0), false);
+check('Sol diésée', Chords.keyUsesFlats(7), false);
+check('Fa# diésée', Chords.keyUsesFlats(6), false);
+
+// --- KEYS : les 12 tonalités de l'interface ---
+check('12 tonalités', Chords.KEYS.length, 12);
+check('KEYS[0]', Chords.KEYS[0], { pc: 0, label: 'Do' });
+check('KEYS[6]', Chords.KEYS[6], { pc: 6, label: 'Fa#' });
+check('KEYS[10]', Chords.KEYS[10], { pc: 10, label: 'Sib' });
+
+// --- renderChord : rendu + transposition ---
+const sol = Chords.parseChord('G');
+check('rendu français simple', Chords.renderChord(sol, 0, false), 'Sol');
+check('transposition +2', Chords.renderChord(sol, 2, false), 'La');
+check('transposition -2', Chords.renderChord(sol, -2, false), 'Fa');
+check('transposition +12 = identique', Chords.renderChord(sol, 12, false), 'Sol');
+const gsus4 = Chords.parseChord('Gsus4');
+check('suffixe conservé', Chords.renderChord(gsus4, 0, false), 'Solsus4');
+check('suffixe transposé', Chords.renderChord(gsus4, 5, false), 'Dosus4');
+const am = Chords.parseChord('Am');
+check('mineur transposé dièse', Chords.renderChord(am, 4, false), 'Do#m');
+check('mineur transposé bémol', Chords.renderChord(am, 4, true), 'Rébm');
+const gb = Chords.parseChord('G/B');
+check('basse transposée', Chords.renderChord(gb, 2, false), 'La/Do#');
+check('basse bémol', Chords.renderChord(gb, 3, true), 'Sib/Ré');
+
 // --- BILAN ---
 console.log(`${passed} réussite(s), ${failed} échec(s)`);
 if (failed) process.exit(1);

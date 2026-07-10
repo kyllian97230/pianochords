@@ -61,7 +61,32 @@
     return { root: note.pc, suffix, bass };
   }
 
-  const Chords = { mod12, parseNote, parseChord, SUFFIXES };
+  const NOTE_FR_SHARP = ['Do', 'Do#', 'Ré', 'Ré#', 'Mi', 'Fa', 'Fa#', 'Sol', 'Sol#', 'La', 'La#', 'Si'];
+  const NOTE_FR_FLAT  = ['Do', 'Réb', 'Ré', 'Mib', 'Mi', 'Fa', 'Solb', 'Sol', 'Lab', 'La', 'Sib', 'Si'];
+  const FLAT_KEYS = new Set([1, 3, 5, 8, 10]); // Réb, Mib, Fa, Lab, Sib
+
+  const KEYS = [
+    { pc: 0, label: 'Do' }, { pc: 1, label: 'Réb' }, { pc: 2, label: 'Ré' },
+    { pc: 3, label: 'Mib' }, { pc: 4, label: 'Mi' }, { pc: 5, label: 'Fa' },
+    { pc: 6, label: 'Fa#' }, { pc: 7, label: 'Sol' }, { pc: 8, label: 'Lab' },
+    { pc: 9, label: 'La' }, { pc: 10, label: 'Sib' }, { pc: 11, label: 'Si' },
+  ];
+
+  function noteName(pc, useFlats) {
+    return (useFlats ? NOTE_FR_FLAT : NOTE_FR_SHARP)[mod12(pc)];
+  }
+
+  function keyUsesFlats(keyPc) { return FLAT_KEYS.has(mod12(keyPc)); }
+
+  // Rend un accord analysé en français, transposé de `delta` demi-tons.
+  function renderChord(chord, delta, useFlats) {
+    const root = noteName(chord.root + delta, useFlats);
+    const bass = chord.bass === null || chord.bass === undefined
+      ? '' : '/' + noteName(chord.bass + delta, useFlats);
+    return root + chord.suffix + bass;
+  }
+
+  const Chords = { mod12, parseNote, parseChord, SUFFIXES, noteName, keyUsesFlats, renderChord, KEYS };
   if (typeof module !== 'undefined' && module.exports) module.exports = Chords;
   else (typeof window !== 'undefined' ? window : globalThis).Chords = Chords;
 })();
