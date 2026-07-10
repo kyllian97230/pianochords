@@ -915,9 +915,9 @@ Pas de test Node pour l'interface : vérification manuelle dans le navigateur à
   .bk { fill: #1f2937; }
   .bk.key-on { fill: var(--accent); }
   .klabel { font-size: 11px; fill: var(--accent-dark); font-weight: 700; }
-  .klabel-b { font-size: 9px; fill: #fff; font-weight: 700; }
+  .klabel-b { font-size: 9px; fill: #7c2d12; font-weight: 700; } /* foncé : l'étiquette n'apparaît que sur touche allumée orange */
   .kfinger { font-size: 11px; fill: #374151; font-weight: 700; }
-  .kfinger-b { font-size: 10px; fill: #fff; font-weight: 700; }
+  .kfinger-b { font-size: 10px; fill: #1f2937; font-weight: 700; }
 
   /* --- Dictionnaire --- */
   .picker-row { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
@@ -992,14 +992,14 @@ function renderBody(corps, delta, useFlats, markInvalid) {
   const blocks = Chords.parseBody(corps);
   return blocks.map(block => {
     const lines = block.lines.map(segments => {
-      const hasChords = segments.some(seg => seg.chordRaw !== null);
+      const hasChords = segments.some(seg => seg.chordRaw); // truthy : '' (crochets vides) = pas d'accord
       if (!hasChords) {
         const text = segments.map(seg => seg.text).join('');
         return `<div class="line">${text ? `<span class="seg"><span class="txt">${esc(text)}</span></span>` : ''}</div>`;
       }
       const segs = segments.map(seg => {
         let chordHtml = '<span class="chord-slot"> </span>';
-        if (seg.chordRaw !== null) {
+        if (seg.chordRaw) {
           if (seg.chord) {
             chordHtml = `<span class="chord" data-chord="${esc(seg.chordRaw)}">${esc(Chords.renderChord(seg.chord, delta, useFlats))}</span>`;
           } else {
