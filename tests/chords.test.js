@@ -1,0 +1,70 @@
+'use strict';
+const Chords = require('../chords.js');
+
+let passed = 0, failed = 0;
+function check(desc, actual, expected) {
+  const a = JSON.stringify(actual), e = JSON.stringify(expected);
+  if (a === e) { passed++; }
+  else { failed++; console.error(`ÉCHEC: ${desc}\n  attendu: ${e}\n  obtenu : ${a}`); }
+}
+
+// --- parseChord : fondamentales, deux notations ---
+check('Do majeur', Chords.parseChord('Do'), { root: 0, suffix: '', bass: null });
+check('C = Do', Chords.parseChord('C'), { root: 0, suffix: '', bass: null });
+check('Sol', Chords.parseChord('Sol'), { root: 7, suffix: '', bass: null });
+check('G = Sol', Chords.parseChord('G'), { root: 7, suffix: '', bass: null });
+check('Ré avec accent', Chords.parseChord('Ré'), { root: 2, suffix: '', bass: null });
+check('Re sans accent', Chords.parseChord('Re'), { root: 2, suffix: '', bass: null });
+check('Si', Chords.parseChord('Si'), { root: 11, suffix: '', bass: null });
+check('B international', Chords.parseChord('B'), { root: 11, suffix: '', bass: null });
+check('casse indifférente', Chords.parseChord('sol'), { root: 7, suffix: '', bass: null });
+check('casse indifférente 2', Chords.parseChord('SOL'), { root: 7, suffix: '', bass: null });
+
+// --- altérations ---
+check('Fa#', Chords.parseChord('Fa#'), { root: 6, suffix: '', bass: null });
+check('F#', Chords.parseChord('F#'), { root: 6, suffix: '', bass: null });
+check('Sib', Chords.parseChord('Sib'), { root: 10, suffix: '', bass: null });
+check('Bb', Chords.parseChord('Bb'), { root: 10, suffix: '', bass: null });
+check('Lab', Chords.parseChord('Lab'), { root: 8, suffix: '', bass: null });
+check('Do# ', Chords.parseChord('Do#'), { root: 1, suffix: '', bass: null });
+check('Dob = Si', Chords.parseChord('Dob'), { root: 11, suffix: '', bass: null });
+
+// --- suffixes ---
+check('Lam', Chords.parseChord('Lam'), { root: 9, suffix: 'm', bass: null });
+check('Am', Chords.parseChord('Am'), { root: 9, suffix: 'm', bass: null });
+check('Sol7', Chords.parseChord('Sol7'), { root: 7, suffix: '7', bass: null });
+check('Solsus4', Chords.parseChord('Solsus4'), { root: 7, suffix: 'sus4', bass: null });
+check('Gsus4', Chords.parseChord('Gsus4'), { root: 7, suffix: 'sus4', bass: null });
+check('Rém7', Chords.parseChord('Rém7'), { root: 2, suffix: 'm7', bass: null });
+check('Dmaj7', Chords.parseChord('Dmaj7'), { root: 2, suffix: 'maj7', bass: null });
+check('MiM7', Chords.parseChord('MiM7'), { root: 4, suffix: 'M7', bass: null });
+check('Do#m', Chords.parseChord('Do#m'), { root: 1, suffix: 'm', bass: null });
+check('Sibm7', Chords.parseChord('Sibm7'), { root: 10, suffix: 'm7', bass: null });
+check('Fadim', Chords.parseChord('Fadim'), { root: 5, suffix: 'dim', bass: null });
+check('Laaug', Chords.parseChord('Laaug'), { root: 9, suffix: 'aug', bass: null });
+check('Do+', Chords.parseChord('Do+'), { root: 0, suffix: '+', bass: null });
+check('Miadd9', Chords.parseChord('Miadd9'), { root: 4, suffix: 'add9', bass: null });
+check('Sol5', Chords.parseChord('Sol5'), { root: 7, suffix: '5', bass: null });
+check('La13', Chords.parseChord('La13'), { root: 9, suffix: '13', bass: null });
+check('Sim7b5', Chords.parseChord('Sim7b5'), { root: 11, suffix: 'm7b5', bass: null });
+
+// --- basses ---
+check('Sol/Si', Chords.parseChord('Sol/Si'), { root: 7, suffix: '', bass: 11 });
+check('G/B', Chords.parseChord('G/B'), { root: 7, suffix: '', bass: 11 });
+check('Do/Mi', Chords.parseChord('Do/Mi'), { root: 0, suffix: '', bass: 4 });
+check('Lam7/Sol', Chords.parseChord('Lam7/Sol'), { root: 9, suffix: 'm7', bass: 7 });
+check('Ré/Fa#', Chords.parseChord('Ré/Fa#'), { root: 2, suffix: '', bass: 6 });
+
+// --- rejets ---
+check('mot ordinaire', Chords.parseChord('Bonjour'), null);
+check('suffixe inconnu', Chords.parseChord('Solx'), null);
+check('X7 inconnu', Chords.parseChord('X7'), null);
+check('vide', Chords.parseChord(''), null);
+check('basse invalide', Chords.parseChord('Sol/'), null);
+check('basse avec suffixe refusée', Chords.parseChord('Sol/Sim'), null);
+check('non-chaîne', Chords.parseChord(null), null);
+check('espaces autour tolérés', Chords.parseChord(' Sol7 '), { root: 7, suffix: '7', bass: null });
+
+// --- BILAN ---
+console.log(`${passed} réussite(s), ${failed} échec(s)`);
+if (failed) process.exit(1);
