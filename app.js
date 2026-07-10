@@ -164,7 +164,93 @@ function renderList() {
   // Export / import branchés en Task 12 ; boutons inertes en attendant.
 }
 function renderEditor() {
-  document.getElementById('view-editor').innerHTML = '<p class="empty">Éditeur — à venir (Task 9)</p>';
+  const s = editingId ? getSong(editingId) : null;
+  const t = s || { titre: '', auteur: '', reference: '', categorie: '', bpm: null, tags: [], tonaliteOrigine: 0, corps: '' };
+  const options = Chords.KEYS.map(k =>
+    `<option value="${k.pc}"${k.pc === t.tonaliteOrigine ? ' selected' : ''}>${k.label}</option>`).join('');
+  document.getElementById('view-editor').innerHTML = `
+    <button class="btn btn-link" id="ed-back">← Retour</button>
+    <h1>${s ? 'Modifier le chant' : 'Nouveau chant'}</h1>
+    <form id="ed-form" class="editor-form">
+      <div class="form-grid">
+        <label>Titre * <input id="ed-titre" required value="${esc(t.titre)}"></label>
+        <label>Auteur <input id="ed-auteur" value="${esc(t.auteur)}"></label>
+        <label>Référence <input id="ed-reference" value="${esc(t.reference)}" placeholder="JEM 841"></label>
+        <label>Catégorie <input id="ed-categorie" value="${esc(t.categorie)}" placeholder="Hymnes &amp; Louanges"></label>
+        <label>BPM <input id="ed-bpm" type="number" min="20" max="300" value="${t.bpm ?? ''}"></label>
+        <label>Tags (séparés par des virgules) <input id="ed-tags" value="${esc((t.tags || []).join(', '))}" placeholder="classique, français"></label>
+        <label>Tonalité d'origine <select id="ed-tonalite">${options}</select></label>
+      </div>
+      <details class="paste-grid">
+        <summary>📋 Coller une grille (accords au-dessus des paroles)</summary>
+        <textarea id="ed-grille" rows="6" placeholder="Sol        Do&#10;À genoux, devant toi,"></textarea>
+        <button type="button" id="ed-convert" class="btn">Convertir et insérer</button>
+      </details>
+      <label>Corps du chant — accords entre crochets : [Sol]À genoux [Do]devant toi — refrain entre {refrain} et {fin}
+        <textarea id="ed-corps" rows="14">${esc(t.corps)}</textarea>
+      </label>
+      <h3>Aperçu</h3>
+      <div id="ed-preview" class="song-body preview"></div>
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary">Enregistrer</button>
+        <button type="button" id="ed-cancel" class="btn">Annuler</button>
+      </div>
+    </form>`;
+
+  const corpsEl = document.getElementById('ed-corps');
+  const refresh = () => {
+    const keyPc = Number(document.getElementById('ed-tonalite').value);
+    document.getElementById('ed-preview').innerHTML =
+      renderBody(corpsEl.value, 0, Chords.keyUsesFlats(keyPc), true);
+  };
+  refresh();
+  corpsEl.addEventListener('input', refresh);
+  document.getElementById('ed-tonalite').addEventListener('change', refresh);
+
+  document.getElementById('ed-convert').addEventListener('click', () => {
+    const grid = document.getElementById('ed-grille').value;
+    if (!grid.trim()) return;
+    const converted = Chords.gridToBrackets(grid);
+    const pos = corpsEl.selectionStart ?? corpsEl.value.length;
+    corpsEl.value = corpsEl.value.slice(0, pos) + converted + corpsEl.value.slice(pos);
+    document.getElementById('ed-grille').value = '';
+    refresh();
+  });
+
+  const backToList = () => { renderList(); showView('view-list'); };
+  document.getElementById('ed-cancel').addEventListener('click', backToList);
+  document.getElementById('ed-back').addEventListener('click', backToList);
+
+  document.getElementById('ed-form').addEventListener('submit', e => {
+    e.preventDefault();
+    const titre = document.getElementById('ed-titre').value.trim();
+    if (!titre) return;
+    const bpmRaw = document.getElementById('ed-bpm').value;
+    const data = {
+      titre,
+      auteur: document.getElementById('ed-auteur').value.trim(),
+      reference: document.getElementById('ed-reference').value.trim(),
+      categorie: document.getElementById('ed-categorie').value.trim(),
+      bpm: bpmRaw ? Number(bpmRaw) : null,
+      tags: document.getElementById('ed-tags').value.split(',').map(t => t.trim()).filter(Boolean),
+      tonaliteOrigine: Number(document.getElementById('ed-tonalite').value),
+      corps: corpsEl.value,
+    };
+    if (editingId) {
+      const song = getSong(editingId);
+      const keyChanged = song.tonaliteOrigine !== data.tonaliteOrigine;
+      Object.assign(song, data);
+      if (keyChanged) song.tonaliteAffichage = data.tonaliteOrigine;
+      currentSongId = song.id;
+    } else {
+      const song = { id: uid(), ...data, tonaliteAffichage: data.tonaliteOrigine };
+      songs.push(song);
+      currentSongId = song.id;
+    }
+    saveSongs();
+    renderSong();
+    showView('view-song');
+  });
 }
 function renderSong() {
   document.getElementById('view-song').innerHTML = '<p class="empty">Chant — à venir (Task 10)</p>';
