@@ -252,6 +252,19 @@ function renderEditor() {
     showView('view-song');
   });
 }
+/* ---------- Diagrammes d'accords ---------- */
+function diagramsHTML(chord, delta, useFlats) {
+  const name = Chords.renderChord(chord, delta, useFlats);
+  const positions = Chords.chordPositions(chord, delta);
+  if (!positions) return `<h2 class="diag-name">${esc(name)}</h2><p class="empty">Diagramme non disponible pour cet accord.</p>`;
+  return `<h2 class="diag-name">${esc(name)}</h2>` + positions.map(p => `
+    <div class="position">
+      <h4>${esc(p.label)}</h4>
+      ${Keyboard.render(p.notes, p.fingering, useFlats, Chords.noteName)}
+      <p class="notes-caption">${p.notes.map(n => Chords.noteName(n, useFlats)).join(' - ')}</p>
+    </div>`).join('');
+}
+
 function renderSong() {
   const s = getSong(currentSongId);
   if (!s) { renderList(); showView('view-list'); return; }
@@ -308,10 +321,48 @@ function renderSong() {
     renderEditor();
     showView('view-editor');
   });
-  // Clic sur un accord → diagrammes (branché en Task 11).
+  document.getElementById('sv-body').addEventListener('click', e => {
+    const el = e.target.closest('.chord[data-chord]');
+    if (!el) return;
+    const chord = Chords.parseChord(el.dataset.chord);
+    if (!chord) return;
+    const panel = document.getElementById('sv-panel');
+    panel.innerHTML = `
+      <div class="diag-head"><span></span><button id="sv-panel-close" class="btn btn-small">✕ Fermer</button></div>
+      ${diagramsHTML(chord, delta, useFlats)}`;
+    panel.classList.remove('hidden');
+    document.getElementById('sv-panel-close').addEventListener('click', () => panel.classList.add('hidden'));
+    panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  });
 }
+
+const DICT_SUFFIXES = [
+  ['', 'Majeur'], ['m', 'Mineur'], ['7', '7'], ['m7', 'm7'], ['maj7', 'maj7'],
+  ['sus4', 'sus4'], ['sus2', 'sus2'], ['7sus4', '7sus4'], ['dim', 'dim'],
+  ['dim7', 'dim7'], ['aug', 'aug'], ['6', '6'], ['m6', 'm6'],
+  ['add9', 'add9'], ['9', '9'], ['m9', 'm9'],
+];
+
 function renderChordsPage() {
-  document.getElementById('view-chords').innerHTML = '<p class="empty">Accords — à venir (Task 11)</p>';
+  const rootBtns = Chords.KEYS.map(k =>
+    `<button class="btn btn-small root-btn${k.pc === dictRoot ? ' active' : ''}" data-root="${k.pc}">${k.label}</button>`).join('');
+  const sufBtns = DICT_SUFFIXES.map(([suf, label]) =>
+    `<button class="btn btn-small suf-btn${suf === dictSuffix ? ' active' : ''}" data-suffix="${suf}">${label}</button>`).join('');
+  const useFlats = Chords.keyUsesFlats(dictRoot);
+  document.getElementById('view-chords').innerHTML = `
+    <div class="page-head">
+      <h1>🎹 Dictionnaire d'accords</h1>
+      <p class="subtitle">Choisissez un accord pour voir comment le jouer</p>
+    </div>
+    <div class="picker">
+      <div class="picker-row">${rootBtns}</div>
+      <div class="picker-row">${sufBtns}</div>
+    </div>
+    <div class="diagram-panel">${diagramsHTML({ root: dictRoot, suffix: dictSuffix, bass: null }, 0, useFlats)}</div>`;
+  document.querySelectorAll('#view-chords .root-btn').forEach(b =>
+    b.addEventListener('click', () => { dictRoot = Number(b.dataset.root); renderChordsPage(); }));
+  document.querySelectorAll('#view-chords .suf-btn').forEach(b =>
+    b.addEventListener('click', () => { dictSuffix = b.dataset.suffix; renderChordsPage(); }));
 }
 
 /* ---------- Démarrage ---------- */
