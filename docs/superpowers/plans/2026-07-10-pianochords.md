@@ -628,7 +628,7 @@ Et compléter l'export :
 - [ ] **Step 4: Vérifier que les tests passent**
 
 Run: `node tests/chords.test.js`
-Expected: `134 réussite(s), 0 échec(s)`
+Expected: `138 réussite(s), 0 échec(s)` (117 après correctifs de revue Task 4 + 21 nouveaux)
 
 - [ ] **Step 5: Commit**
 
@@ -758,7 +758,7 @@ Run: `node tests/keyboard.test.js`
 Expected: `13 réussite(s), 0 échec(s)`
 
 Run aussi: `node tests/chords.test.js` (non-régression)
-Expected: `134 réussite(s), 0 échec(s)`
+Expected: `138 réussite(s), 0 échec(s)`
 
 - [ ] **Step 5: Commit**
 
@@ -1728,7 +1728,7 @@ node tests/keyboard.test.js
 
 - [ ] **Step 6: Vérification finale complète**
 
-1. `node tests/chords.test.js` → `134 réussite(s), 0 échec(s)`.
+1. `node tests/chords.test.js` → `138 réussite(s), 0 échec(s)`.
 2. `node tests/keyboard.test.js` → `13 réussite(s), 0 échec(s)`.
 3. Servir en local (`npx --yes http-server -p 8080` puis `http://localhost:8080`) :
    - console : `serviceWorker` enregistré sans erreur ; onglet Application → Manifest reconnu, icônes visibles ;
