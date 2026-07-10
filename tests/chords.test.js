@@ -179,6 +179,12 @@ check('retours Windows tolérés',
 check('accord en milieu de mot préservé',
   Chords.gridToBrackets('   Mi\nGloire'),
   'Glo[Mi]ire');
+check('paroles onomatopées non avalées (minuscules)', Chords.isChordLine('La la la la'), false);
+check('grille en minuscules non détectée (choix assumé)', Chords.isChordLine('sol do'), false);
+check('isChordLine non-chaîne', Chords.isChordLine(null), false);
+check('tabulation = taquet de 8 colonnes',
+  Chords.gridToBrackets('Do\tSol\nJesus est ici'),
+  '[Do]Jesus es[Sol]t ici');
 
 // --- BILAN ---
 console.log(`${passed} réussite(s), ${failed} échec(s)`);

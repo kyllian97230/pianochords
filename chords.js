@@ -128,17 +128,27 @@
   }
 
   // Vrai si tous les jetons non vides de la ligne sont des accords reconnus.
+  // Majuscule initiale exigée (convention des grilles) : évite d'avaler « la la la ».
   function isChordLine(line) {
+    if (typeof line !== 'string') return false;
     const tokens = line.trim().split(/\s+/).filter(Boolean);
     if (!tokens.length) return false;
-    return tokens.every(t => parseChord(t) !== null);
+    return tokens.every(t => /^[A-Z]/.test(t) && parseChord(t) !== null);
   }
 
   // Convertit un texte « ligne d'accords au-dessus / ligne de paroles » en format crochets.
   // Les accords sont insérés à la colonne où ils commencent (de droite à gauche
   // pour ne pas décaler les colonnes suivantes).
   function gridToBrackets(text) {
-    const lines = String(text || '').replace(/\r\n?/g, '\n').split('\n');
+    const detab = (s) => {
+      let out = '';
+      for (const ch of s) {
+        if (ch === '\t') out += ' '.repeat(8 - (out.length % 8));
+        else out += ch;
+      }
+      return out;
+    };
+    const lines = String(text || '').replace(/\r\n?/g, '\n').split('\n').map(detab);
     const out = [];
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i];
