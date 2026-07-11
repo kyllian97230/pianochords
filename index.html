@@ -129,15 +129,28 @@
   .position { margin-bottom: 18px; }
   .position h4 { margin: 0 0 6px; text-transform: uppercase; font-size: 0.75em; color: var(--muted); letter-spacing: 0.05em; }
   .notes-caption { color: var(--muted); font-size: 0.9em; margin: 4px 0 0; }
-  .kbd { width: 100%; max-width: 420px; height: auto; display: block; }
-  .wk { fill: #fff; stroke: #9ca3af; }
-  .wk.key-on { fill: var(--accent-bg); stroke: var(--accent); }
+  .kbd { width: 100%; height: auto; display: block; } /* max-width posé inline par keyboard.js (cap par octave) */
+  .kbd text { font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; }
+  /* socle du composant : plateau chaud, coins arrondis, liseré fin */
+  .kbase { fill: #ede8de; stroke: #ded6c6; stroke-width: 1; }
+  /* barre supérieure sombre chaude (les touches viennent se glisser dessous) */
+  .krail { fill: url(#pk2-rail) #2b241a; }
+  /* repère d'octave : fin trait orange sur la barre, dans l'interstice Si/Do */
+  .ksep  { fill: var(--accent); }
+  /* touches : contours nets et fins, coins inférieurs arrondis marqués */
+  .wk { fill: url(#pk2-wg) #fff; stroke: #ddd5c5; stroke-width: 1; }
+  .wk.key-on { fill: url(#pk2-on) var(--accent); stroke: #d97706; }
   .bk { fill: #1f2937; }
-  .bk.key-on { fill: var(--accent); }
-  .klabel { font-size: 11px; fill: var(--accent-dark); font-weight: 700; }
-  .klabel-b { font-size: 9px; fill: #7c2d12; font-weight: 700; }
-  .kfinger { font-size: 11px; fill: #374151; font-weight: 700; }
-  .kfinger-b { font-size: 10px; fill: #1f2937; font-weight: 700; }
+  .bk.key-on { fill: url(#pk2-on) var(--accent); stroke: #d97706; stroke-width: 1; }
+  /* point-repère discret sur les touches Do */
+  .kmark { fill: #d8cfbc; }
+  /* pastille blanche du nom de note + cercle plein du doigté */
+  .kpill { fill: #fff; }
+  .kdot  { fill: var(--ink); }
+  .klabel    { font-size: 13px;   font-weight: 700; fill: var(--accent-dark); }
+  .klabel-b  { font-size: 12px;   font-weight: 700; fill: var(--accent-dark); }
+  .kfinger   { font-size: 11px;   font-weight: 700; fill: #fff; }
+  .kfinger-b { font-size: 10.5px; font-weight: 700; fill: #fff; }
 
   /* --- Dictionnaire --- */
   .picker-row { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }

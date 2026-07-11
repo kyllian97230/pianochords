@@ -3,45 +3,111 @@
 (function () {
   const WHITE_PCS = [0, 2, 4, 5, 7, 9, 11];
   // index de touche blanche dans l'octave -> classe de hauteur de la noire qui la suit
+  // (pas de noire entre Mi-Fa ni Si-Do)
   const BLACK_AFTER_WHITE = [[0, 1], [1, 3], [3, 6], [4, 8], [5, 10]];
-  const WK_W = 40, WK_H = 120, BK_W = 24, BK_H = 76;
+
+  // ---- Géométrie (unités viewBox) ----
+  const STEP = 44;                 // pas d'une touche blanche (touche + interstice)
+  const GAP = 3;                   // interstice visuel entre touches blanches
+  const WK_W = STEP - GAP;         // 41
+  const WK_H = 150;
+  const BK_W = 26, BK_H = 92;
+  const PAD = 6;                   // marge interne du plateau
+  const RAIL_Y = 6, RAIL_H = 9;    // barre sombre supérieure
+  const KY = 13;                   // haut des touches (glissées 2px sous la barre)
+  const H = KY + WK_H + PAD;       // 169
+
+  const N = (v) => Math.round(v * 100) / 100;
+
+  // Dégradés retenus + ombre douce sous les noires. Ids préfixés (pk2-) pour
+  // éviter toute collision avec le reste du document.
+  const DEFS =
+    '<defs>' +
+    '<linearGradient id="pk2-wg" x1="0" y1="0" x2="0" y2="1">' +
+    '<stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#f7f3ea"/>' +
+    '</linearGradient>' +
+    '<linearGradient id="pk2-on" x1="0" y1="0" x2="0" y2="1">' +
+    '<stop offset="0" stop-color="#fbbf24"/><stop offset="1" stop-color="#f59e0b"/>' +
+    '</linearGradient>' +
+    '<linearGradient id="pk2-rail" x1="0" y1="0" x2="0" y2="1">' +
+    '<stop offset="0" stop-color="#463828"/><stop offset="1" stop-color="#241d14"/>' +
+    '</linearGradient>' +
+    '<filter id="pk2-ks" x="-20%" y="-10%" width="140%" height="130%">' +
+    '<feDropShadow dx="0" dy="1.5" stdDeviation="1.5" flood-color="#1f2937" flood-opacity="0.35"/>' +
+    '</filter>' +
+    '</defs>';
+
+  // Rectangle aux coins supérieurs (rt) et inférieurs (rb) arrondis séparément.
+  function keyPath(x, y, w, h, rt, rb) {
+    return 'M' + N(x) + ' ' + N(y + rt) +
+      'Q' + N(x) + ' ' + N(y) + ' ' + N(x + rt) + ' ' + N(y) +
+      'H' + N(x + w - rt) +
+      'Q' + N(x + w) + ' ' + N(y) + ' ' + N(x + w) + ' ' + N(y + rt) +
+      'V' + N(y + h - rb) +
+      'Q' + N(x + w) + ' ' + N(y + h) + ' ' + N(x + w - rb) + ' ' + N(y + h) +
+      'H' + N(x + rb) +
+      'Q' + N(x) + ' ' + N(y + h) + ' ' + N(x) + ' ' + N(y + h - rb) + 'Z';
+  }
 
   // notes : hauteurs absolues (0 = Do de la 1re octave affichée), fingering : tableau
   // parallèle à notes (ou null), noteNameFn : (pc, useFlats) => nom français.
   function render(notes, fingering, useFlats, noteNameFn) {
     const octaves = Math.max(2, Math.ceil((Math.max(...notes) + 1) / 12));
-    const width = octaves * 7 * WK_W;
+    const W = PAD * 2 + octaves * 7 * STEP;
+    // Cap desktop : taille de touche ~constante quel que soit le nombre d'octaves.
+    const maxW = Math.min(Math.round(W * 0.73), 660);
     const on = new Set(notes);
     const finger = new Map();
     if (fingering) notes.forEach((n, i) => finger.set(n, fingering[i]));
-    let whites = '', blacks = '';
+
+    // Décor : plateau, barre sombre, repères d'octave (dans l'interstice Si/Do)
+    let base = `<rect class="kbase" x="0.5" y="0.5" width="${W - 1}" height="${H - 1}" rx="12"/>`;
+    base += `<rect class="krail" x="${PAD}" y="${RAIL_Y}" width="${W - PAD * 2}" height="${RAIL_H}" rx="2"/>`;
+    for (let o = 1; o < octaves; o++) {
+      const bx = PAD + o * 7 * STEP;
+      base += `<rect class="ksep" x="${N(bx - 1)}" y="${RAIL_Y}" width="2" height="${RAIL_H}" rx="1"/>`;
+    }
+
+    let whites = '', blacks = '', overlays = '';
     for (let o = 0; o < octaves; o++) {
       for (let w = 0; w < 7; w++) {
         const note = o * 12 + WHITE_PCS[w];
-        const x = (o * 7 + w) * WK_W;
+        const x = PAD + (o * 7 + w) * STEP + GAP / 2;
         const isOn = on.has(note);
-        whites += `<rect class="wk${isOn ? ' key-on' : ''}" x="${x}" y="0" width="${WK_W}" height="${WK_H}" rx="3"/>`;
+        const cx = N(x + WK_W / 2);
+        whites += `<path class="wk${isOn ? ' key-on' : ''}" d="${keyPath(x, KY, WK_W, WK_H, 2.5, 8)}"/>`;
         if (isOn) {
-          whites += `<text class="klabel" x="${x + WK_W / 2}" y="${WK_H - 8}" text-anchor="middle">${noteNameFn(note % 12, useFlats)}</text>`;
+          overlays += `<rect class="kpill" x="${N(cx - 16.5)}" y="139" width="33" height="17" rx="8.5"/>`;
+          overlays += `<text class="klabel" x="${cx}" y="152" text-anchor="middle">${noteNameFn(note % 12, useFlats)}</text>`;
           if (finger.get(note) != null) {
-            whites += `<text class="kfinger" x="${x + WK_W / 2}" y="${WK_H - 26}" text-anchor="middle">${finger.get(note)}</text>`;
+            overlays += `<circle class="kdot" cx="${cx}" cy="125" r="8"/>`;
+            overlays += `<text class="kfinger" x="${cx}" y="129" text-anchor="middle">${finger.get(note)}</text>`;
           }
+        } else if (note % 12 === 0) {
+          // point-repère discret sur chaque Do éteint (ancrage visuel du débutant)
+          overlays += `<circle class="kmark" cx="${cx}" cy="${N(KY + WK_H - 14)}" r="3"/>`;
         }
       }
       for (const [wIdx, pc] of BLACK_AFTER_WHITE) {
         const note = o * 12 + pc;
-        const x = (o * 7 + wIdx + 1) * WK_W - BK_W / 2;
+        const bx = PAD + (o * 7 + wIdx + 1) * STEP; // frontière entre les deux blanches
+        const x = bx - BK_W / 2;
         const isOn = on.has(note);
-        blacks += `<rect class="bk${isOn ? ' key-on' : ''}" x="${x}" y="0" width="${BK_W}" height="${BK_H}" rx="2"/>`;
+        blacks += `<path class="bk${isOn ? ' key-on' : ''}" d="${keyPath(x, KY, BK_W, BK_H, 2, 5)}"/>`;
         if (isOn) {
-          blacks += `<text class="klabel-b" x="${x + BK_W / 2}" y="${BK_H - 20}" text-anchor="middle">${noteNameFn(note % 12, useFlats)}</text>`;
+          const name = noteNameFn(note % 12, useFlats);
+          // pastille adaptative : jamais de rognage des noms longs (Sol#, Solb)
+          const pw = Math.max(24, N(name.length * 6.2 + 7));
+          overlays += `<rect class="kpill" x="${N(bx - pw / 2)}" y="83" width="${pw}" height="16" rx="8"/>`;
+          overlays += `<text class="klabel-b" x="${bx}" y="95.3" text-anchor="middle">${name}</text>`;
           if (finger.get(note) != null) {
-            blacks += `<text class="kfinger-b" x="${x + BK_W / 2}" y="${BK_H - 6}" text-anchor="middle">${finger.get(note)}</text>`;
+            overlays += `<circle class="kdot" cx="${bx}" cy="70.5" r="7.5"/>`;
+            overlays += `<text class="kfinger-b" x="${bx}" y="74.3" text-anchor="middle">${finger.get(note)}</text>`;
           }
         }
       }
     }
-    return `<svg class="kbd" viewBox="0 0 ${width} ${WK_H + 4}" xmlns="http://www.w3.org/2000/svg">${whites}${blacks}</svg>`;
+    return `<svg class="kbd" style="max-width:${maxW}px" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">${DEFS}${base}${whites}<g filter="url(#pk2-ks)">${blacks}</g>${overlays}</svg>`;
   }
 
   const Keyboard = { render };
