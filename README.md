@@ -24,6 +24,10 @@ les chants sont enregistrés dans le navigateur de l'appareil.
 Servi en HTTPS (par ex. GitHub Pages : Settings → Pages → branche `master`),
 le site devient installable sur téléphone/tablette et fonctionne hors ligne.
 
+> **Important — à chaque mise à jour publiée :** incrémenter le nom du cache
+> dans `sw.js` (`pianochords-v1` → `pianochords-v2`, etc.), sinon les appareils
+> qui ont déjà installé l'app continueront d'utiliser l'ancienne version en cache.
+
 ## Tests
 
 ```
