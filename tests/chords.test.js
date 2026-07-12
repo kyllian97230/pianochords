@@ -209,7 +209,8 @@ check('4 sons : 4 positions', pos7.length, 4);
 check('Sol7 fondamentale', pos7[0],
   { label: 'Position fondamentale', notes: [7, 11, 14, 17], fingering: [1, 2, 3, 5] });
 check('Sol7 3e renversement sans doigté', pos7[3].fingering, null);
-check('Sol7 3e renversement notes', pos7[3].notes, [5, 7, 11, 14]);
+check('Sol7 3e renversement notes (toujours montant)', pos7[3].notes, [17, 19, 23, 26]);
+check('renversements toujours plus hauts que la fondamentale', pos7.every((p, i) => i === 0 || p.notes[0] > pos7[i - 1].notes[0]), true);
 
 check('transposition appliquée', Chords.chordPositions(Chords.parseChord('Do'), 2)[0].notes, [2, 6, 9]);
 check('2 sons : fondamentale seule', Chords.chordPositions(Chords.parseChord('Do5'), 0).length, 1);

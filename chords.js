@@ -214,8 +214,9 @@
       const labels = ['1er renversement', '2e renversement', '3e renversement'];
       let cur = positions[0].notes;
       for (let inv = 1; inv < n; inv++) {
+        // Chaque renversement monte : la basse passe à l'octave et le dessin ne
+        // redescend jamais — l'ordre visuel suit l'ordre musical (grave → aigu).
         cur = cur.slice(1).concat(cur[0] + 12);
-        while (cur[0] >= 12) cur = cur.map(x => x - 12);
         positions.push({ label: labels[inv - 1], notes: cur, fingering: fingeringFor(n, inv) });
       }
     }
