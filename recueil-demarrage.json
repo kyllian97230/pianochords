@@ -1,0 +1,123 @@
+{
+  "version": 1,
+  "songs": [
+    {
+      "id": "dp-1",
+      "titre": "À toi la gloire",
+      "auteur": "Texte : Edmond Budry (†1932) · Musique : G.-F. Haendel (†1759)",
+      "reference": "Domaine public",
+      "categorie": "Cantique",
+      "bpm": null,
+      "tags": [
+        "louange",
+        "pâques",
+        "résurrection",
+        "victoire"
+      ],
+      "tonaliteOrigine": 7,
+      "tonaliteAffichage": 7,
+      "corps": "[Sol]À toi la [Do]gloire, [Sol]ô Ressusci[Ré]té !\n[Sol]À toi la vic[Do]toire [Sol]pour l'é[Ré]terni[Sol]té !\n[Ré]Brillant de lumière, [La7]l'ange est descen[Ré]du,\n[Sol]Il roule la [Do]pierre [Sol]du tom[Ré]beau vain[Sol]cu.\n\n{refrain}\n[Sol]À toi la [Do]gloire, [Sol]ô Ressusci[Ré]té !\n[Sol]À toi la vic[Do]toire [Sol]pour l'é[Ré]terni[Sol]té !\n{fin}\n\n[Sol]Vois-le pa[Do]raître : [Sol]c'est lui, c'est Jé[Ré]sus,\n[Sol]Ton Sauveur, ton [Do]Maître ! [Sol]Oh ! ne [Ré]doute [Sol]plus ;\n[Ré]Sois dans l'allégresse, [La7]peuple du Sei[Ré]gneur,\n[Sol]Et redis sans [Do]cesse [Sol]que Christ [Ré]est vain[Sol]queur !\n\n[Sol]Craindrais-je en[Do]core ? [Sol]Il vit à ja[Ré]mais,\n[Sol]Celui que j'a[Do]dore, [Sol]le [Ré]Prince de [Sol]paix ;\n[Ré]Il est ma victoire, [La7]mon puissant sou[Ré]tien,\n[Sol]Ma vie et ma [Do]gloire : [Sol]non, je ne [Ré]crains [Sol]rien !"
+    },
+    {
+      "id": "dp-2",
+      "titre": "Vous qui sur la terre habitez (Psaume 100)",
+      "auteur": "Texte : Théodore de Bèze (†1605), Psautier de Genève · Musique : Loys Bourgeois (†ap. 1561), Genève 1551 (Old 100th)",
+      "reference": "Domaine public",
+      "categorie": "Cantique",
+      "bpm": null,
+      "tags": [
+        "louange",
+        "psaume",
+        "adoration",
+        "rassemblement"
+      ],
+      "tonaliteOrigine": 7,
+      "tonaliteAffichage": 7,
+      "corps": "[Sol]Vous qui [Ré]sur la [Sol]terre ha[Ré]bi[Sol]tez,\n[Sol]Chantez à [Ré]hau[Do]te voix, [Sol]chan[Ré]tez !\n[Sol]Réjouis[Ré]sez-[Do]vous au [Ré]Sei[Sol]gneur,\n[Sol]Égayez-[Ré7]vous à [Sol]son [Ré]hon[Sol]neur !\n\n[Sol]Car il [Ré]est le [Sol]Dieu sou[Ré]ve[Sol]rain,\n[Sol]Celui qui [Ré]nous [Do]fit de [Sol]sa [Ré]main,\n[Sol]Nous tous, le [Ré]peu[Do]ple qu'il [Ré]ché[Sol]rit,\n[Sol]Et l'heureux [Ré7]troupeau [Sol]qu'il [Ré]nour[Sol]rit.\n\n[Sol]Entrez [Ré]dans son [Sol]temple au[Ré]jour[Sol]d'hui\n[Sol]Et présen[Ré]tez-[Do]vous de[Sol]vant [Ré]lui ;\n[Sol]Célébrez [Ré]son [Do]nom glo[Ré]ri[Sol]eux,\n[Sol]Qui remplit [Ré7]la terre [Sol]et [Ré]les [Sol]cieux.\n\n[Sol]C'est un [Ré]Dieu rem[Sol]pli de [Ré]bon[Sol]té,\n[Sol]D'une éter[Ré]nel[Do]le vé[Sol]ri[Ré]té ;\n[Sol]Il nous com[Ré]ble [Do]de ses [Ré]bien[Sol]faits\n[Sol]Et sa grâ[Ré7]ce du[Sol]re à [Ré]ja[Sol]mais."
+    },
+    {
+      "id": "dp-3",
+      "titre": "Grand Dieu, nous te bénissons",
+      "auteur": "Texte : H.-L. Empaytaz (†1853) · Musique : mélodie GROSSER GOTT, anonyme (Lüneburg 1668 / Vienne v. 1774)",
+      "reference": "Domaine public",
+      "categorie": "Cantique",
+      "bpm": null,
+      "tags": [
+        "louange",
+        "adoration",
+        "Te Deum",
+        "trinité"
+      ],
+      "tonaliteOrigine": 7,
+      "tonaliteAffichage": 7,
+      "corps": "[Sol]Grand Dieu, nous te bé[Ré]nis[Sol]sons,\n[Sol]Nous célé[Do]brons tes lou[Ré]anges !\n[Sol]Éternel, nous t'ex[Ré]al[Sol]tons,\n[Sol]De concert [Do]avec les [Ré]anges,\n[Do]Et proster[Sol]nés de[Mim]vant [Ré]toi,\n[Do]Nous t'ado[Sol]rons, [Ré7]ô grand [Sol]Roi ! (bis)\n\n[Sol]Les saints et les bien[Ré]heu[Sol]reux,\n[Sol]Les trônes [Do]et les puis[Ré]sances,\n[Sol]Toutes les vertus [Ré]des [Sol]cieux\n[Sol]Disent tes [Do]magnifi[Ré]cences,\n[Do]Proclamant [Sol]dans leurs [Mim]con[Ré]certs\n[Do]Le grand Dieu [Sol]de [Ré7]l'uni[Sol]vers. (bis)\n\n[Sol]Saint, saint, saint est l'É[Ré]ter[Sol]nel,\n[Sol]Le Seigneur, [Do]Dieu des ar[Ré]mées ;\n[Sol]Son pouvoir est im[Ré]mor[Sol]tel ;\n[Sol]Ses œuvres, [Do]partout se[Ré]mées,\n[Do]Font écla[Sol]ter sa [Mim]gran[Ré]deur,\n[Do]Sa majes[Sol]té, [Ré7]sa splen[Sol]deur. (bis)\n\n[Sol]Sauve ton peuple, [Ré]Sei[Sol]gneur,\n[Sol]Et bénis [Do]ton héri[Ré]tage ;\n[Sol]Que ta gloire et ta [Ré]splen[Sol]deur\n[Sol]Soient à ja[Do]mais son par[Ré]tage ;\n[Do]Conduis-le [Sol]par ton [Mim]a[Ré]mour\n[Do]Jusqu'au cé[Sol]leste [Ré7]sé[Sol]jour ! (bis)\n\n[Sol]Gloire soit au Saint-[Ré]Es[Sol]prit !\n[Sol]Gloire soit [Do]à Dieu, le [Ré]Père !\n[Sol]Gloire soit à Jé[Ré]sus-[Sol]Christ,\n[Sol]Notre Sau[Do]veur, notre [Ré]Frère !\n[Do]Son immen[Sol]se cha[Mim]ri[Ré]té\n[Do]Dure pour [Sol]l'é[Ré7]terni[Sol]té. (bis)"
+    },
+    {
+      "id": "dp-4",
+      "titre": "Mon Dieu, plus près de toi",
+      "auteur": "Texte : S. F. Adams (†1848), trad. Ch. Chatelanat (†1907) · Musique : Lowell Mason (†1872)",
+      "reference": "Domaine public",
+      "categorie": "Cantique",
+      "bpm": 60,
+      "tags": [
+        "consécration",
+        "épreuve",
+        "confiance"
+      ],
+      "tonaliteOrigine": 7,
+      "tonaliteAffichage": 7,
+      "corps": "[Sol]Mon [Ré]Dieu, [Mim]plus [Do]près de Toi,\n[Sol]Plus [Sol/Si]près de [Ré]Toi !\n[Sol]C'est [Ré]le [Mim]mot [Do]de ma foi :\n[Sol/Ré]Plus [Ré7]près de [Sol]Toi !\n[Sol]Dans le jour où l'épreuve\nDé[Do]borde [Ré/Fa#]comme un [Ré]fleuve,\n[Sol]Garde-[Ré]moi [Mim]près [Do]de Toi,\n[Sol/Ré]Plus [Ré7]près de [Sol]Toi.\n\n[Sol]Plus [Ré]près [Mim]de [Do]Toi, Seigneur,\n[Sol]Plus [Sol/Si]près de [Ré]Toi !\n[Sol]Tiens-[Ré]moi [Mim]dans [Do]ma douleur\n[Sol/Ré]Tout [Ré7]près de [Sol]Toi !\n[Sol]Alors que la souffrance\nFait [Do]son œu[Ré/Fa#]vre en si[Ré]lence,\n[Sol]Tou[Ré]jours [Mim]plus [Do]près de Toi,\n[Sol/Ré]Seigneur, [Ré7]tiens-[Sol]moi !\n\n[Sol]Plus [Ré]près [Mim]de [Do]Toi, toujours\n[Sol]Plus [Sol/Si]près de [Ré]Toi !\n[Sol]Donne-[Ré]moi [Mim]ton [Do]secours,\n[Sol/Ré]Soutiens [Ré7]ma [Sol]foi !\n[Sol]Que Satan se déchaîne,\nTon [Do]amour [Ré/Fa#]me ra[Ré]mène\n[Sol]Tou[Ré]jours [Mim]plus [Do]près de Toi,\n[Sol/Ré]Plus [Ré7]près de [Sol]Toi.\n\n[Sol]Mon [Ré]Dieu, [Mim]plus [Do]près de Toi !\n[Sol]Dans [Sol/Si]le dé[Ré]sert\n[Sol]J'ai [Ré]vu, [Mim]plus [Do]près de Toi,\n[Sol/Ré]Ton [Ré7]ciel ou[Sol]vert.\n[Sol]Pèlerin, bon courage !\nTon [Do]chant bra[Ré/Fa#]ve l'o[Ré]rage.\n[Sol]Mon [Ré]Dieu, [Mim]plus [Do]près de Toi,\n[Sol/Ré]Plus [Ré7]près de [Sol]Toi."
+    },
+    {
+      "id": "dp-5",
+      "titre": "C'est un rempart que notre Dieu",
+      "auteur": "Texte : Martin Luther, trad. H. Lutteroth (†1889) · Musique : Martin Luther (†1546)",
+      "reference": "Domaine public",
+      "categorie": "Cantique",
+      "bpm": null,
+      "tags": [
+        "louange",
+        "confiance",
+        "combat spirituel",
+        "Réforme"
+      ],
+      "tonaliteOrigine": 2,
+      "tonaliteAffichage": 2,
+      "corps": "[Ré]C'est un rempart que [Sol]notre [La]Dieu,\n[Ré]Une invin[Sol]cible ar[La]mu[Ré]re,\n[Ré]Notre délivrance en [Sol]tout [La]lieu,\n[Ré]Notre dé[Sol]fense [La]sû[Ré]re.\n[Ré]L'ennemi [Sim]contre nous\n[Sol]Redouble de cour[La]roux,\n[Sol]Vaine co[Ré]lère !\n[Sim]Que pourrait [Sol]l'adver[La]saire ?\n[Ré]L'Éternel dé[Sol]tourne [La]ses [Ré]coups.\n\n[Ré]Seuls, nous bronchons à [Sol]chaque [La]pas,\n[Ré]Notre for[Sol]ce est [La]faibles[Ré]se ;\n[Ré]Mais un héros dans [Sol]les com[La]bats\n[Ré]Pour nous lut[Sol]te sans [La]ces[Ré]se.\n[Ré]Quel est ce [Sim]défenseur ?\n[Sol]C'est toi, divin Sau[La]veur !\n[Sol]Dieu des ar[Ré]mées,\n[Sim]Tes tribus [Sol]oppri[La]mées\n[Ré]Connaissent leur [Sol]libé[La]ra[Ré]teur.\n\n[Ré]Que les démons [Sol]forgent des [La]fers\n[Ré]Pour acca[Sol]bler l'É[La]gli[Ré]se ;\n[Ré]Ta Sion brave [Sol]les en[La]fers,\n[Ré]Sur le ro[Sol]cher as[La]si[Ré]se.\n[Ré]Constant dans [Sim]son effort,\n[Sol]En vain, avec la [La]mort,\n[Sol]Satan cons[Ré]pire ;\n[Sim]Pour saper [Sol]son em[La]pire,\n[Ré]Il suffit d'un [Sol]mot du [La]Dieu [Ré]fort.\n\n[Ré]Dis-le, ce mot [Sol]victo[La]rieux,\n[Ré]Dans toutes [Sol]nos dé[La]tres[Ré]ses ;\n[Ré]Répands sur nous du [Sol]haut des [La]cieux\n[Ré]Tes divi[Sol]nes lar[La]ges[Ré]ses.\n[Ré]Qu'on nous ôte [Sim]nos biens,\n[Sol]Qu'on serre nos [La]liens,\n[Sol]Que nous im[Ré]porte ?\n[Sim]Ta grâce est [Sol]la plus [La]forte\n[Ré]Et ton royaume est [Sol]pour [La]les [Ré]tiens."
+    },
+    {
+      "id": "dp-6",
+      "titre": "Torrents d'amour et de grâce",
+      "auteur": "Texte : R. Saillens (†1942) · Musique : T. J. Williams (†1944)",
+      "reference": "Domaine public",
+      "categorie": "Cantique",
+      "bpm": null,
+      "tags": [
+        "louange",
+        "adoration",
+        "croix",
+        "salut"
+      ],
+      "tonaliteOrigine": 10,
+      "tonaliteAffichage": 10,
+      "corps": "[Solm]Torrents d'amour [Dom]et de [Ré]grâce,\n[Solm]Amour du Sau[Ré7]veur en [Solm]croix !\n[Solm]À ce grand [Dom]fleuve qui [Ré]passe,\n[Solm]Je m'abandon[Ré7]ne et je [Solm]crois.\n\n{refrain}\n[Sib]Je crois à [Mib]ton sacri[Fa]fice,\n[Sib]Ô Jésus, A[Fa]gneau de [Sib]Dieu,\n[Solm]Et couvert [Dom]par ta jus[Ré]tice,\n[Solm]J'entrerai [Ré7]dans le saint [Solm]lieu.\n{fin}\n\n[Solm]Ah ! que par[Dom]tout se ré[Ré]pande\n[Solm]Ce fleuve à la [Ré7]grande [Solm]voix ;\n[Solm]Que tout l'uni[Dom]vers en[Ré]tende\n[Solm]L'appel qui [Ré7]vient de la [Solm]croix !\n\n[Solm]Que toute âme [Dom]condam[Ré]née\n[Solm]Pour qui tu ver[Ré7]sas ton [Solm]sang,\n[Solm]Soit au Père [Dom]rame[Ré]née\n[Solm]Par ton amour [Ré7]tout-puis[Solm]sant."
+    },
+    {
+      "id": "dp-7",
+      "titre": "Que Dieu se montre seulement",
+      "auteur": "Texte : Psaume 68, Théodore de Bèze (†1605), rév. V. Conrart (†1675) et M.-A. de La Bastide (†1704) · Musique : Matthäus Greiter (†1550), psautier de Genève",
+      "reference": "Domaine public",
+      "categorie": "Cantique",
+      "bpm": null,
+      "tags": [
+        "louange",
+        "psaume",
+        "victoire",
+        "confiance"
+      ],
+      "tonaliteOrigine": 3,
+      "tonaliteAffichage": 3,
+      "corps": "[Mib]Que Dieu se montre [Lab]seule[Sib]ment,\n[Mib]Et l'on verra [Fam]dans un mo[Sib]ment\n[Mib]Abandon[Lab]ner la [Sib]pla[Mib]ce ;\n[Mib]Le camp des enne[Lab]mis é[Sib]pars,\n[Mib]Épouvanté, [Fam]de toutes [Sib]parts\n[Mib]Fuira de[Lab]vant sa [Sib]fa[Mib]ce.\n[Dom]On verra [Mib]tout ce camp s'en[Sib]fuir\n[Mib]Comme l'on [Lab]voit s'éva[Sib]nouir\n[Dom]Une é[Fam]paisse fu[Sib]mée ;\n[Mib]Comme la [Lab]cire [Mib]fond au [Sib]feu,\n[Dom]Ainsi des [Lab]méchants de[Mib]vant [Sib]Dieu\n[Mib]La force est [Lab]consu[Sib7]mé[Mib]e.\n\n[Mib]Réjouissez-vous [Lab]devant [Sib]Lui !\n[Mib]Il est des orphe[Fam]lins l'ap[Sib]pui,\n[Mib]Le défen[Lab]seur, le [Sib]Pè[Mib]re ;\n[Mib]Il est des veuves [Lab]le re[Sib]cours\n[Mib]Et de son peuple, [Fam]tous les [Sib]jours,\n[Mib]Il entend [Lab]la pri[Sib]è[Mib]re.\n[Dom]Ce Dieu puis[Mib]sant, par sa bon[Sib]té,\n[Mib]Ramène la [Lab]prospéri[Sib]té,\n[Dom]La paix [Fam]et l'allé[Sib]gresse ;\n[Mib]Du captif [Lab]Il [Mib]brise les [Sib]fers,\n[Dom]Du juste, [Lab]dans tout l'u[Mib]ni[Sib]vers,\n[Mib]Son œil voit [Lab]la dé[Sib7]tres[Mib]se.\n\n[Mib]O Dieu ! ceux qui [Lab]t'ont résis[Sib]té\n[Mib]Viendront avec [Fam]humili[Sib]té\n[Mib]Au palais [Lab]de ta [Sib]gloi[Mib]re.\n[Mib]Bénis sois-tu, [Lab]Dieu tout puis[Sib]sant,\n[Mib]Qui, des hauts cieux [Fam]nous exau[Sib]çant,\n[Mib]Nous donnes [Lab]la vic[Sib]toi[Mib]re !\n[Dom]L'Éternel [Mib]est notre re[Sib]cours,\n[Mib]Et nous avons [Lab]par son se[Sib]cours\n[Dom]Trouvé [Fam]la déli[Sib]vrance.\n[Mib]Il est le [Lab]Dieu [Mib]bon, le Dieu [Sib]fort ;\n[Dom]Il est, en [Lab]face de [Mib]la [Sib]mort,\n[Mib]Notre seule [Lab]espé[Sib7]ran[Mib]ce.\n\n[Mib]Louez ce Dieu [Lab]si glori[Sib]eux\n[Mib]Qui voit sous ses pieds [Fam]les hauts [Sib]cieux,\n[Mib]Qu'il a for[Lab]més Lui-[Sib]mê[Mib]me,\n[Mib]Et de qui la [Lab]puissante [Sib]voix\n[Mib]Fait trembler et [Fam]peuples et [Sib]rois\n[Mib]Par sa for[Lab]ce su[Sib]prê[Mib]me.\n[Dom]Soumettez-[Mib]vous à l'Éter[Sib]nel ;\n[Mib]Reconnais[Lab]sez qu'en Isra[Sib]ël\n[Dom]Sa gloire [Fam]est éta[Sib]blie,\n[Mib]Comme on voit [Lab]luire [Mib]dans les [Sib]airs,\n[Dom]Parmi la [Lab]foudre et [Mib]les é[Sib]clairs,\n[Mib]Sa puissance [Lab]infi[Sib7]ni[Mib]e."
+    }
+  ]
+}

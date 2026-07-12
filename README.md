@@ -18,6 +18,9 @@ les chants sont enregistrés dans le navigateur de l'appareil.
 - **Diagrammes** : cliquez un accord dans un chant, ou ouvrez l'onglet « Accords ».
 - **Partager** : « Exporter le recueil » produit `mes-cantiques.json`, à envoyer
   aux autres pianistes qui l'ajoutent via « Importer ».
+- **Recueil de démarrage** : `recueil-demarrage.json` contient 7 grands cantiques
+  du domaine public (vérifiés, sources dans `docs/recueil-demarrage-sources.md`) —
+  chargez-le via « ⬆ Importer ».
 
 ## Hébergement (pour l'installation en app / PWA)
 
