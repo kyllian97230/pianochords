@@ -310,9 +310,11 @@ function diagramsHTML(chord, delta, useFlats) {
   const name = Chords.renderChord(chord, delta, useFlats);
   const positions = Chords.chordPositions(chord, delta);
   if (!positions) return `<h2 class="diag-name">${esc(name)}</h2><p class="empty">Diagramme non disponible pour cet accord.</p>`;
-  return `<h2 class="diag-name">${esc(name)}</h2>` + positions.map(p => `
+  // Rappel de la règle des renversements : ce qui les définit, c'est la note À LA BASSE.
+  const HINTS = ['fondamentale à la basse', 'tierce à la basse', 'quinte à la basse', 'septième à la basse'];
+  return `<h2 class="diag-name">${esc(name)}</h2>` + positions.map((p, i) => `
     <div class="position">
-      <h4>${esc(p.label)}</h4>
+      <h4>${esc(p.label)}${HINTS[i] ? ` <span class="pos-hint">· ${HINTS[i]}</span>` : ''}</h4>
       <div class="position-body">${Keyboard.render(p.notes, p.fingering, useFlats, Chords.noteName)}${Keyboard.hand(p.fingering)}</div>
       <p class="notes-caption">${p.notes.map(n => Chords.noteName(n, useFlats)).join(' - ')}</p>
     </div>`).join('');

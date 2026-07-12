@@ -128,20 +128,23 @@
   .diag-name { margin: 0 0 10px; color: var(--accent-dark); }
   .position { margin-bottom: 18px; }
   .position h4 { margin: 0 0 6px; text-transform: uppercase; font-size: 0.75em; color: var(--muted); letter-spacing: 0.05em; }
+  .pos-hint { text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--accent-dark); }
   .notes-caption { color: var(--muted); font-size: 0.9em; margin: 4px 0 0; }
   .kbd { width: 100%; height: auto; display: block; } /* max-width posé inline par keyboard.js (cap par octave) */
   .kbd text { font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; }
   /* socle du composant : plateau chaud, coins arrondis, liseré fin */
   .kbase { fill: #ede8de; stroke: #ded6c6; stroke-width: 1; }
-  /* barre supérieure sombre chaude (les touches viennent se glisser dessous) */
-  .krail { fill: url(#pk2-rail) #2b241a; }
+  /* barre supérieure sombre chaude (les touches viennent se glisser dessous).
+     Les dégradés sont appliqués en style inline par keyboard.js (ids uniques par
+     SVG) : le CSS ne garde que des couleurs solides de secours, jamais d'url(). */
+  .krail { fill: #2b241a; }
   /* repère d'octave : fin trait orange sur la barre, dans l'interstice Si/Do */
   .ksep  { fill: var(--accent); }
   /* touches : contours nets et fins, coins inférieurs arrondis marqués */
-  .wk { fill: url(#pk2-wg) #fff; stroke: #ddd5c5; stroke-width: 1; }
-  .wk.key-on { fill: url(#pk2-on) var(--accent); stroke: #d97706; }
+  .wk { fill: #fff; stroke: #ddd5c5; stroke-width: 1; }
+  .wk.key-on { fill: var(--accent); stroke: #d97706; }
   .bk { fill: #1f2937; }
-  .bk.key-on { fill: url(#pk2-on) var(--accent); stroke: #d97706; stroke-width: 1; }
+  .bk.key-on { fill: var(--accent); stroke: #d97706; stroke-width: 1; }
   /* point-repère discret sur les touches Do */
   .kmark { fill: #d8cfbc; }
   /* pastille blanche du nom de note + cercle plein du doigté */

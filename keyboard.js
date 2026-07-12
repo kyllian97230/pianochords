@@ -24,23 +24,28 @@
   const FINGER_COLOR = { 1: '#b45309', 2: '#1d4ed8', 3: '#047857', 4: '#6d28d9', 5: '#b91c1c' };
   const FINGER_TINT = { 1: '#fbe3c4', 2: '#dbeafe', 3: '#d1fae5', 4: '#ede9fe', 5: '#fecaca' };
 
-  // Dégradés retenus + ombre douce sous les noires. Ids préfixés (pk2-) pour
-  // éviter toute collision avec le reste du document.
-  const DEFS =
-    '<defs>' +
-    '<linearGradient id="pk2-wg" x1="0" y1="0" x2="0" y2="1">' +
-    '<stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#f7f3ea"/>' +
-    '</linearGradient>' +
-    '<linearGradient id="pk2-on" x1="0" y1="0" x2="0" y2="1">' +
-    '<stop offset="0" stop-color="#fbbf24"/><stop offset="1" stop-color="#f59e0b"/>' +
-    '</linearGradient>' +
-    '<linearGradient id="pk2-rail" x1="0" y1="0" x2="0" y2="1">' +
-    '<stop offset="0" stop-color="#463828"/><stop offset="1" stop-color="#241d14"/>' +
-    '</linearGradient>' +
-    '<filter id="pk2-ks" x="-20%" y="-10%" width="140%" height="130%">' +
-    '<feDropShadow dx="0" dy="1.5" stdDeviation="1.5" flood-color="#1f2937" flood-opacity="0.35"/>' +
-    '</filter>' +
-    '</defs>';
+  // Dégradés retenus + ombre douce sous les noires. Chaque rendu reçoit des ids
+  // UNIQUES : une référence url(#…) se résout sur tout le document, et si elle
+  // tombe sur un defs homonyme situé dans une vue masquée (display:none), le
+  // navigateur peut invalider le filtre — ce qui fait disparaître le groupe entier.
+  // Ids uniques + remplissages inline avec couleur de secours = SVG autonome.
+  let uidCounter = 0;
+  function defsFor(id) {
+    return '<defs>' +
+      `<linearGradient id="${id}-wg" x1="0" y1="0" x2="0" y2="1">` +
+      '<stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#f7f3ea"/>' +
+      '</linearGradient>' +
+      `<linearGradient id="${id}-on" x1="0" y1="0" x2="0" y2="1">` +
+      '<stop offset="0" stop-color="#fbbf24"/><stop offset="1" stop-color="#f59e0b"/>' +
+      '</linearGradient>' +
+      `<linearGradient id="${id}-rail" x1="0" y1="0" x2="0" y2="1">` +
+      '<stop offset="0" stop-color="#463828"/><stop offset="1" stop-color="#241d14"/>' +
+      '</linearGradient>' +
+      `<filter id="${id}-ks" x="-20%" y="-10%" width="140%" height="130%">` +
+      '<feDropShadow dx="0" dy="1.5" stdDeviation="1.5" flood-color="#1f2937" flood-opacity="0.35"/>' +
+      '</filter>' +
+      '</defs>';
+  }
 
   // Rectangle aux coins supérieurs (rt) et inférieurs (rb) arrondis séparément.
   function keyPath(x, y, w, h, rt, rb) {
@@ -57,6 +62,7 @@
   // notes : hauteurs absolues (0 = Do de la 1re octave affichée), fingering : tableau
   // parallèle à notes (ou null), noteNameFn : (pc, useFlats) => nom français.
   function render(notes, fingering, useFlats, noteNameFn) {
+    const id = 'pk' + (++uidCounter);
     const octaves = Math.max(2, Math.ceil((Math.max(...notes) + 1) / 12));
     const W = PAD * 2 + octaves * 7 * STEP;
     // Cap desktop : taille de touche ~constante quel que soit le nombre d'octaves.
@@ -67,7 +73,7 @@
 
     // Décor : plateau, barre sombre, repères d'octave (dans l'interstice Si/Do)
     let base = `<rect class="kbase" x="0.5" y="0.5" width="${W - 1}" height="${H - 1}" rx="12"/>`;
-    base += `<rect class="krail" x="${PAD}" y="${RAIL_Y}" width="${W - PAD * 2}" height="${RAIL_H}" rx="2"/>`;
+    base += `<rect class="krail" style="fill:url(#${id}-rail) #2b241a" x="${PAD}" y="${RAIL_Y}" width="${W - PAD * 2}" height="${RAIL_H}" rx="2"/>`;
     for (let o = 1; o < octaves; o++) {
       const bx = PAD + o * 7 * STEP;
       base += `<rect class="ksep" x="${N(bx - 1)}" y="${RAIL_Y}" width="2" height="${RAIL_H}" rx="1"/>`;
@@ -80,7 +86,7 @@
         const x = PAD + (o * 7 + w) * STEP + GAP / 2;
         const isOn = on.has(note);
         const cx = N(x + WK_W / 2);
-        whites += `<path class="wk${isOn ? ' key-on' : ''}" d="${keyPath(x, KY, WK_W, WK_H, 2.5, 8)}"/>`;
+        whites += `<path class="wk${isOn ? ' key-on' : ''}" style="fill:url(#${id}-${isOn ? 'on' : 'wg'}) ${isOn ? '#f59e0b' : '#fff'}" d="${keyPath(x, KY, WK_W, WK_H, 2.5, 8)}"/>`;
         if (isOn) {
           overlays += `<rect class="kpill" x="${N(cx - 16.5)}" y="139" width="33" height="17" rx="8.5"/>`;
           overlays += `<text class="klabel" x="${cx}" y="152" text-anchor="middle">${noteNameFn(note % 12, useFlats)}</text>`;
@@ -99,7 +105,7 @@
         const bx = PAD + (o * 7 + wIdx + 1) * STEP; // frontière entre les deux blanches
         const x = bx - BK_W / 2;
         const isOn = on.has(note);
-        blacks += `<path class="bk${isOn ? ' key-on' : ''}" d="${keyPath(x, KY, BK_W, BK_H, 2, 5)}"/>`;
+        blacks += `<path class="bk${isOn ? ' key-on' : ''}"${isOn ? ` style="fill:url(#${id}-on) #f59e0b"` : ''} d="${keyPath(x, KY, BK_W, BK_H, 2, 5)}"/>`;
         if (isOn) {
           const name = noteNameFn(note % 12, useFlats);
           // pastille adaptative : jamais de rognage des noms longs (Sol#, Solb)
@@ -114,7 +120,7 @@
         }
       }
     }
-    return `<svg class="kbd" style="max-width:${maxW}px" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">${DEFS}${base}${whites}<g filter="url(#pk2-ks)">${blacks}</g>${overlays}</svg>`;
+    return `<svg class="kbd" style="max-width:${maxW}px" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">${defsFor(id)}${base}${whites}<g filter="url(#${id}-ks)">${blacks}</g>${overlays}</svg>`;
   }
 
   // ---- Main de doigté (illustration à côté du clavier) ----
