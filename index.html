@@ -151,6 +151,23 @@
   .klabel-b  { font-size: 12px;   font-weight: 700; fill: var(--accent-dark); }
   .kfinger   { font-size: 11px;   font-weight: 700; fill: #fff; }
   .kfinger-b { font-size: 10.5px; font-weight: 700; fill: #fff; }
+  /* couleurs par doigt (1=pouce … 5=auriculaire), réutilisées par les pastilles
+     de touche (.kdot) et par les badges de la main illustrée (.hbadge) */
+  .kf-1 { fill: #b45309; }
+  .kf-2 { fill: #1d4ed8; }
+  .kf-3 { fill: #047857; }
+  .kf-4 { fill: #6d28d9; }
+  .kf-5 { fill: #b91c1c; }
+
+  /* --- Main de doigté --- */
+  .position-body { display: flex; align-items: center; gap: 14px; }
+  .hand-svg { width: 88px; flex: none; height: auto; }
+  @media (max-width: 560px) { .hand-svg { width: 64px; } }
+  .hand-svg text { font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; }
+  .hpalm   { fill: #f3f1ea; stroke: #e2ddd0; stroke-width: 1; }
+  .hfinger { fill: #e5e7eb; stroke: #d1d5db; stroke-width: 1.5; }
+  .hbadge text { fill: #fff; font-weight: 700; font-size: 10px; }
+  .hand-caption { font-size: 10px; fill: #6b7280; }
 
   /* --- Dictionnaire --- */
   .picker-row { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }

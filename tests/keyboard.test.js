@@ -36,5 +36,16 @@ ok('2e renversement : 3 surlignées', count(svgHigh, 'key-on') === 3);
 const svgWide = Keyboard.render([10, 14, 17, 24], null, false, Chords.noteName);
 ok('3 octaves si nécessaire', count(svgWide, 'class="wk') === 21);
 
+// Main de doigté
+const hand = Keyboard.hand([1, 3, 5]);
+ok('main : rend un SVG', hand.startsWith('<svg') && hand.endsWith('</svg>'));
+ok('main : 5 doigts dessinés', count(hand, 'hfinger') === 5);
+ok('main : 3 pastilles', count(hand, 'hbadge') === 3);
+ok('main : numéros 1/3/5', hand.includes('>1</text>') && hand.includes('>3</text>') && hand.includes('>5</text>'));
+ok('main : sans doigté → vide', Keyboard.hand(null) === '' && Keyboard.hand([]) === '');
+const svgColor = Keyboard.render([4, 8, 11], [1, 3, 5], false, Chords.noteName);
+ok('badges de touche colorés', svgColor.includes('kf-1') && svgColor.includes('kf-5'));
+ok('pas de kf- sans doigté', !Keyboard.render([10], null, true, Chords.noteName).includes('kf-'));
+
 console.log(`${passed} réussite(s), ${failed} échec(s)`);
 if (failed) process.exit(1);

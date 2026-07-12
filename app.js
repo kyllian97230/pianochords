@@ -313,7 +313,7 @@ function diagramsHTML(chord, delta, useFlats) {
   return `<h2 class="diag-name">${esc(name)}</h2>` + positions.map(p => `
     <div class="position">
       <h4>${esc(p.label)}</h4>
-      ${Keyboard.render(p.notes, p.fingering, useFlats, Chords.noteName)}
+      <div class="position-body">${Keyboard.render(p.notes, p.fingering, useFlats, Chords.noteName)}${Keyboard.hand(p.fingering)}</div>
       <p class="notes-caption">${p.notes.map(n => Chords.noteName(n, useFlats)).join(' - ')}</p>
     </div>`).join('');
 }

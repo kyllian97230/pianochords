@@ -19,6 +19,11 @@
 
   const N = (v) => Math.round(v * 100) / 100;
 
+  // Convention pédagogique de couleurs par doigt (1 = pouce … 5 = auriculaire).
+  // Teinte forte (badges) + teinte claire (corps des doigts de la main illustrée).
+  const FINGER_COLOR = { 1: '#b45309', 2: '#1d4ed8', 3: '#047857', 4: '#6d28d9', 5: '#b91c1c' };
+  const FINGER_TINT = { 1: '#fbe3c4', 2: '#dbeafe', 3: '#d1fae5', 4: '#ede9fe', 5: '#fecaca' };
+
   // Dégradés retenus + ombre douce sous les noires. Ids préfixés (pk2-) pour
   // éviter toute collision avec le reste du document.
   const DEFS =
@@ -80,8 +85,9 @@
           overlays += `<rect class="kpill" x="${N(cx - 16.5)}" y="139" width="33" height="17" rx="8.5"/>`;
           overlays += `<text class="klabel" x="${cx}" y="152" text-anchor="middle">${noteNameFn(note % 12, useFlats)}</text>`;
           if (finger.get(note) != null) {
-            overlays += `<circle class="kdot" cx="${cx}" cy="125" r="8"/>`;
-            overlays += `<text class="kfinger" x="${cx}" y="129" text-anchor="middle">${finger.get(note)}</text>`;
+            const fn = finger.get(note);
+            overlays += `<circle class="kdot kf-${fn}" cx="${cx}" cy="125" r="8"/>`;
+            overlays += `<text class="kfinger" x="${cx}" y="129" text-anchor="middle">${fn}</text>`;
           }
         } else if (note % 12 === 0) {
           // point-repère discret sur chaque Do éteint (ancrage visuel du débutant)
@@ -101,8 +107,9 @@
           overlays += `<rect class="kpill" x="${N(bx - pw / 2)}" y="83" width="${pw}" height="16" rx="8"/>`;
           overlays += `<text class="klabel-b" x="${bx}" y="95.3" text-anchor="middle">${name}</text>`;
           if (finger.get(note) != null) {
-            overlays += `<circle class="kdot" cx="${bx}" cy="70.5" r="7.5"/>`;
-            overlays += `<text class="kfinger-b" x="${bx}" y="74.3" text-anchor="middle">${finger.get(note)}</text>`;
+            const fn = finger.get(note);
+            overlays += `<circle class="kdot kf-${fn}" cx="${bx}" cy="70.5" r="7.5"/>`;
+            overlays += `<text class="kfinger-b" x="${bx}" y="74.3" text-anchor="middle">${fn}</text>`;
           }
         }
       }
@@ -110,7 +117,60 @@
     return `<svg class="kbd" style="max-width:${maxW}px" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">${DEFS}${base}${whites}<g filter="url(#pk2-ks)">${blacks}</g>${overlays}</svg>`;
   }
 
-  const Keyboard = { render };
+  // ---- Main de doigté (illustration à côté du clavier) ----
+  // Vue de dessus, main droite, paume vers le bas -> le pouce est à gauche,
+  // puis index / majeur / annulaire / auriculaire en allant vers la droite.
+  const HAND_W = 120, HAND_H = 132;
+  // Doigts droits (2=index … 5=auriculaire) : centre x, sommet y (bas commun = HAND_FBASE).
+  const HAND_FBASE = 78;
+  const HAND_FW = 15;
+  const HAND_FINGERS = [
+    { n: 2, cx: 42, top: 26 },
+    { n: 3, cx: 60, top: 14 }, // majeur : le plus long
+    { n: 4, cx: 78, top: 30 },
+    { n: 5, cx: 96, top: 46 }, // auriculaire : le plus court
+  ];
+  // Paume : forme arrondie, plus large en haut (attache des doigts) qu'au poignet.
+  const HAND_PALM =
+    '<path class="hpalm" d="M30,80 C30,74 34,70 40,70 L96,70 C102,70 106,74 106,80 ' +
+    'L102,106 C101,114 96,118 88,118 L48,118 C40,118 33,113 31,104 Z"/>';
+
+  function hand(fingering) {
+    if (!fingering || !fingering.length) return '';
+    const used = new Set(fingering);
+
+    let fingers = '';
+    for (const f of HAND_FINGERS) {
+      const style = used.has(f.n)
+        ? ` style="fill:${FINGER_TINT[f.n]};stroke:${FINGER_COLOR[f.n]}"` : '';
+      fingers += `<rect class="hfinger hf-${f.n}" x="${N(f.cx - HAND_FW / 2)}" y="${f.top}" ` +
+        `width="${HAND_FW}" height="${N(HAND_FBASE - f.top)}" rx="${HAND_FW / 2}"${style}/>`;
+    }
+    // Pouce : capsule inclinée vers la gauche, ancrée sur le bord gauche de la paume.
+    const thumbOn = used.has(1);
+    const thumbStyle = thumbOn ? ` style="fill:${FINGER_TINT[1]};stroke:${FINGER_COLOR[1]}"` : '';
+    const thumb = `<rect class="hfinger hf-1" x="26" y="50" width="16" height="42" rx="8" ` +
+      `transform="rotate(-35 34 92)"${thumbStyle}/>`;
+
+    let badges = '';
+    for (const f of HAND_FINGERS) {
+      if (!used.has(f.n)) continue;
+      const cy = f.top + 9;
+      badges += `<g class="hbadge kf-${f.n}"><circle cx="${f.cx}" cy="${cy}" r="9"/>` +
+        `<text x="${f.cx}" y="${N(cy + 3.5)}" text-anchor="middle">${f.n}</text></g>`;
+    }
+    if (thumbOn) {
+      badges += '<g class="hbadge kf-1"><circle cx="10" cy="58" r="9"/>' +
+        '<text x="10" y="61.5" text-anchor="middle">1</text></g>';
+    }
+
+    const caption = `<text class="hand-caption" x="${HAND_W / 2}" y="127" text-anchor="middle">Main droite</text>`;
+
+    return `<svg class="hand-svg" viewBox="0 0 ${HAND_W} ${HAND_H}" xmlns="http://www.w3.org/2000/svg">` +
+      `${HAND_PALM}${fingers}${thumb}${badges}${caption}</svg>`;
+  }
+
+  const Keyboard = { render, hand };
   if (typeof module !== 'undefined' && module.exports) module.exports = Keyboard;
   else (typeof window !== 'undefined' ? window : globalThis).Keyboard = Keyboard;
 })();
