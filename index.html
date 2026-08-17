@@ -327,6 +327,119 @@
   .soon-title { margin: 0 0 6px; font-weight: 700; color: var(--accent-ink); }
   .soon-note { margin: 0; color: var(--muted); font-size: 0.9em; }
 
+  /* --- Pratique --- */
+  /* sélecteurs (progression, tonalité) : même grammaire que la barre de chant */
+  .pr-pickers { align-items: flex-end; }
+  .pr-pickers label { display: flex; flex-direction: column; gap: 6px; color: var(--muted); font-size: 0.9em; }
+  .pr-pickers select {
+    padding: 10px 12px; border: 1px solid var(--border-strong); border-radius: var(--r-s);
+    font-size: 1em; font-family: inherit; background: var(--field); color: var(--ink);
+    min-height: 44px; max-width: 100%;
+  }
+  .pr-pickers select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(124, 92, 255, .3); }
+  .pr-pickers select:disabled { color: var(--muted); opacity: .8; }
+  .pr-desc { color: var(--muted); font-size: 0.9em; margin: 0 0 14px; }
+
+  /* puces de la progression : « Do | Sol | Lam | Fa », la courante allumée */
+  .pr-chips { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+  .pr-chip {
+    background: var(--card-2); border: 1px solid var(--border-strong); color: var(--chord-ink);
+    border-radius: 999px; padding: 10px 18px; min-height: 44px;
+    font-family: inherit; font-size: 1em; font-weight: 700; cursor: pointer;
+    transition: color .15s, background .15s, box-shadow .15s, border-color .15s, transform .15s;
+  }
+  .pr-chip:hover { border-color: var(--accent); color: #d7ccff; }
+  .pr-chip.is-current {
+    background: var(--grad); border-color: transparent; color: #fff;
+    box-shadow: 0 0 22px rgba(124, 92, 255, .55); transform: translateY(-1px);
+  }
+
+  /* accord courant en grand + clavier */
+  .pr-stage {
+    background: var(--card); border: 1px solid var(--border); border-radius: var(--r);
+    padding: 18px; box-shadow: var(--shadow);
+    display: flex; flex-direction: column; align-items: center; gap: 12px;
+  }
+  .pr-now { text-align: center; }
+  .pr-now-label {
+    display: block; text-transform: uppercase; letter-spacing: .06em;
+    font-size: 0.72em; color: var(--muted); font-weight: 700;
+  }
+  .pr-name {
+    display: block; font-size: 2.8em; font-weight: 800; line-height: 1.1; letter-spacing: -1px;
+    background: var(--grad-text); -webkit-background-clip: text; background-clip: text;
+    color: #cbb9ff; -webkit-text-fill-color: transparent;
+  }
+  .pr-notes { margin: 2px 0 0; color: var(--muted); font-size: 0.95em; }
+  .pr-kbd { width: 100%; display: flex; justify-content: center; }
+
+  /* pupitre : points de temps, gros bouton, BPM, bascules */
+  .pr-panel {
+    background: var(--card); border: 1px solid var(--border); border-radius: var(--r);
+    padding: 18px; margin-top: 16px; box-shadow: var(--shadow);
+    display: flex; flex-direction: column; align-items: center; gap: 16px;
+  }
+  .pr-beats { display: flex; gap: 12px; }
+  .pr-beat {
+    width: 11px; height: 11px; border-radius: 50%;
+    background: #2a335e; border: 1px solid var(--border-strong);
+    transition: background .1s, box-shadow .1s, transform .1s;
+  }
+  .pr-beat.is-on {
+    background: var(--accent); border-color: var(--accent-2);
+    box-shadow: 0 0 12px rgba(124, 92, 255, .8); transform: scale(1.35);
+  }
+  .pr-transport { display: flex; align-items: center; justify-content: center; gap: 20px; flex-wrap: wrap; }
+  .pr-play {
+    width: 72px; height: 72px; flex: none; border-radius: 50%; border: none;
+    background: var(--grad); color: #fff; font-size: 1.7em; line-height: 1; cursor: pointer;
+    box-shadow: 0 0 26px rgba(124, 92, 255, .5), 0 8px 20px rgba(3, 6, 20, .5);
+    display: flex; align-items: center; justify-content: center;
+    transition: filter .15s, box-shadow .15s, transform .15s;
+  }
+  .pr-play:hover { filter: brightness(1.1); }
+  .pr-play:active { transform: scale(.96); }
+  .pr-play.is-playing { box-shadow: 0 0 34px rgba(124, 92, 255, .8), 0 8px 20px rgba(3, 6, 20, .5); }
+  .pr-play-icon { transform: translateX(2px); }        /* recentre le ▶ optiquement */
+  .pr-play.is-playing .pr-play-icon { transform: none; }
+  .pr-bpm { display: flex; align-items: center; gap: 8px; }
+  .pr-step {
+    width: 44px; min-width: 44px; height: 44px; min-height: 44px; padding: 0;
+    border-radius: 50%; font-size: 1.3em; line-height: 1;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .pr-bpm-read { display: flex; flex-direction: column; align-items: center; min-width: 3.6em; }
+  .pr-bpm-read strong { font-size: 1.5em; font-weight: 800; line-height: 1.1; color: var(--ink); }
+  .pr-bpm-read small { font-size: 0.7em; letter-spacing: .08em; color: var(--muted); font-weight: 700; }
+  .pr-toggles { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+  .pr-toggle {
+    background: var(--card-2); border: 1px solid var(--border-strong); color: var(--ink);
+    border-radius: 999px; padding: 10px 18px; min-height: 44px;
+    font-family: inherit; font-size: 0.95em; cursor: pointer;
+    transition: border-color .15s, background .15s, box-shadow .15s, color .15s;
+  }
+  .pr-toggle:hover { border-color: var(--accent); }
+  .pr-toggle.active {
+    background: var(--grad); border-color: transparent; color: #fff; font-weight: 700;
+    box-shadow: var(--glow);
+  }
+  .pr-hint { margin: 0; color: var(--muted); font-size: 0.85em; text-align: center; }
+
+  /* toast éphémère (XP de fin de session) : un seul élément réutilisé */
+  .toast {
+    position: fixed; left: 50%; bottom: 28px; z-index: 50;
+    transform: translate(-50%, 10px); opacity: 0; pointer-events: none;
+    background: var(--grad); color: #fff; font-weight: 700;
+    border-radius: 999px; padding: 12px 22px;
+    box-shadow: 0 0 26px rgba(124, 92, 255, .5), var(--shadow);
+    transition: opacity .25s, transform .25s;
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+  @media (prefers-reduced-motion: reduce) {
+    .toast { transition: none; }
+    .pr-beat, .pr-chip, .pr-play { transition: none; }
+  }
+
   /* --- Dictionnaire --- */
   .picker-row { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
   .picker .btn.active {
@@ -381,6 +494,17 @@
     .kbd { min-width: 0; flex: 1 1 auto; }
     .toolbar input[type="search"] { min-width: 0; flex: 1 1 100%; }
     .toolbar .btn-primary { flex: 1 1 100%; }
+    /* Pratique : sélecteurs pleine largeur, scène et pupitre plus compacts */
+    .pr-pickers label { flex: 1 1 100%; }
+    .pr-pickers select { width: 100%; }
+    .pr-chips { gap: 6px; }
+    .pr-chip { padding: 10px 14px; font-size: 0.95em; }
+    .pr-stage, .pr-panel { padding: 14px; }
+    .pr-name { font-size: 2.2em; }
+    .pr-transport { gap: 14px; }
+    .pr-toggle { padding: 10px 14px; font-size: 0.9em; }
+    /* la barre d'onglets basse ne doit pas recouvrir le toast */
+    .toast { bottom: calc(84px + env(safe-area-inset-bottom, 0px)); max-width: calc(100% - 32px); text-align: center; }
   }
 </style>
 </head>
@@ -409,6 +533,7 @@
 <script src="keyboard.js"></script>
 <script src="progress.js"></script>
 <script src="audio.js"></script>
+<script src="pratique.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

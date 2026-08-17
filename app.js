@@ -106,6 +106,9 @@ const VIEW_TAB = {
 };
 const VIEWS = Object.keys(VIEW_TAB);
 function showView(id) {
+  // Quitter l'écran Pratique arrête la lecture (et valide la session) :
+  // aucun métronome ne continue derrière une vue masquée.
+  if (id !== 'view-pratique') prStop();
   for (const v of VIEWS) document.getElementById(v).classList.toggle('hidden', v !== id);
   const active = VIEW_TAB[id];
   for (const t of TABS) document.getElementById(t).classList.toggle('active', t === active);
@@ -483,6 +486,9 @@ function renderSong() {
   const useFlats = Chords.keyUsesFlats(s.tonaliteAffichage);
   const options = Chords.KEYS.map(k =>
     `<option value="${k.pc}"${k.pc === s.tonaliteAffichage ? ' selected' : ''}>${k.label}${k.pc === s.tonaliteOrigine ? ' (originale)' : ''}</option>`).join('');
+  // Accords du chant tels qu'ils sont AFFICHÉS (delta et bémols courants) :
+  // le bouton n'apparaît que s'il y a de quoi pratiquer.
+  const practiceItems = Pratique.songProgression(s.corps, delta, useFlats);
   document.getElementById('view-song').innerHTML = `
     <button class="btn btn-link" id="btn-back">← Retour</button>
     <div class="song-head">
@@ -506,6 +512,10 @@ function renderSong() {
         <button id="sv-bigger" class="btn btn-small">A+</button>
       </span>
     </div>
+    ${practiceItems.length ? `<div class="song-actions">
+      <button id="sv-practice" class="btn btn-primary">🎹 Pratiquer ces accords</button>
+      <span class="meta">${esc(practiceItems.map(it => it.label).join(' · '))}</span>
+    </div>` : ''}
     <div id="sv-body" class="song-body" style="font-size:${fontScale}em">${renderBody(s.corps, delta, useFlats, false)}</div>
     <div id="sv-panel" class="diagram-panel hidden"></div>`;
 
@@ -525,6 +535,10 @@ function renderSong() {
     fontScale = Math.min(1.8, Math.round((fontScale + 0.1) * 10) / 10);
     document.getElementById('sv-body').style.fontSize = fontScale + 'em';
   });
+  if (practiceItems.length) {
+    document.getElementById('sv-practice').addEventListener('click', () =>
+      openPratiqueForSong(s, practiceItems, useFlats));
+  }
   document.getElementById('btn-back').addEventListener('click', () => { renderList(); showView('view-list'); });
   document.getElementById('btn-song-edit').addEventListener('click', () => {
     editingId = s.id;
@@ -575,7 +589,280 @@ function renderChordsPage() {
     b.addEventListener('click', () => { dictSuffix = b.dataset.suffix; renderChordsPage(); }));
 }
 
-/* ---------- Écrans à venir (V2-C/D/E) ---------- */
+/* =========================================================================
+   Pratique — une progression d'accords qui tourne au métronome.
+
+   Découpage : pratique.js décide QUOI jouer (données pures, testées),
+   PianoAudio JOUE, et cet écran ne fait que refléter l'état `pr`.
+
+   Une seule règle à ne jamais perdre de vue : `prRun` est l'UNIQUE référence
+   de la lecture en cours, et tout chemin de sortie (bouton stop, re-render,
+   changement de vue) passe par prStop(). Aucun métronome, aucun timer et
+   aucune session d'XP ne peuvent donc survivre à la disparition de l'écran.
+   ========================================================================= */
+const PR_BEATS = 4;                        // temps par mesure (un accord par mesure)
+const PR_BPM_MIN = 40, PR_BPM_MAX = 200, PR_BPM_STEP = 4;
+const PR_SESSION_BARS = 4;                 // mesures minimales pour valider une session
+const PR_TOAST_MS = 2600;
+
+// État de l'écran — mémoire de session : rien n'est persisté.
+const pr = {
+  presetId: 'pop',
+  keyPc: 0,
+  bpm: 80,
+  mainGauche: false,
+  arpege: false,
+  chant: null,      // progression venue d'un chant : { titre, items, keyPc, useFlats }
+  index: 0,         // accord courant dans la progression
+};
+let prRun = null;          // lecture en cours : { metro, bars, startedMs }
+let prToastTimer = null;   // un seul timer de toast, toujours remplacé
+
+function prItems() {
+  if (pr.presetId === 'chant') return (pr.chant && pr.chant.items) || [];
+  const items = Pratique.buildProgression(pr.presetId, pr.keyPc);
+  return items.length ? items : Pratique.buildProgression(Pratique.PRESETS[0], pr.keyPc);
+}
+function prKeyPc() {
+  return pr.presetId === 'chant' && pr.chant ? pr.chant.keyPc : pr.keyPc;
+}
+function prUseFlats() {
+  return pr.presetId === 'chant' && pr.chant ? !!pr.chant.useFlats : Chords.keyUsesFlats(pr.keyPc);
+}
+function prNoteNames(it) {
+  const useFlats = prUseFlats();
+  return it.notes.map(n => Chords.noteName(n % 12, useFlats)).join(' – ');
+}
+
+/* ---------- Rafraîchissements ciblés (jamais de re-render pendant la lecture) ---------- */
+// Tous ces helpers sont sans effet si l'écran n'est pas rendu : un callback
+// tardif ne peut ni lever d'exception ni ressusciter du DOM disparu.
+function prRefreshCurrent() {
+  const nameEl = document.getElementById('pr-name');
+  if (!nameEl) return;
+  const items = prItems();
+  const cur = items[pr.index] || null;
+  // textContent partout : les libellés d'accords ne sont jamais interprétés en HTML.
+  nameEl.textContent = cur ? cur.label : '—';
+  const notesEl = document.getElementById('pr-notes');
+  if (notesEl) notesEl.textContent = cur ? 'Notes : ' + prNoteNames(cur) : '';
+  const kbd = document.getElementById('pr-kbd');
+  if (kbd) kbd.innerHTML = cur ? Keyboard.render(cur.notes, null, prUseFlats(), Chords.noteName) : '';
+  document.querySelectorAll('#pr-chips .pr-chip').forEach((c, i) => {
+    const on = i === pr.index;
+    c.classList.toggle('is-current', on);
+    if (on) c.setAttribute('aria-current', 'true'); else c.removeAttribute('aria-current');
+  });
+}
+function prSetBeat(barBeat) {
+  document.querySelectorAll('#pr-beats .pr-beat')
+    .forEach((d, i) => d.classList.toggle('is-on', i === barBeat));
+}
+function prSyncPlay() {
+  const b = document.getElementById('pr-play');
+  if (!b) return;
+  const on = !!prRun;
+  b.classList.toggle('is-playing', on);
+  b.setAttribute('aria-pressed', String(on));
+  b.setAttribute('aria-label', on ? 'Arrêter la lecture' : 'Lancer la lecture');
+  const icon = b.querySelector('.pr-play-icon');
+  if (icon) icon.textContent = on ? '⏸' : '▶';
+}
+
+/* ---------- Son ---------- */
+function prPlayCurrent(it) {
+  if (typeof PianoAudio === 'undefined' || !it) return;
+  const bar = PR_BEATS * 60 / pr.bpm;                       // durée d'une mesure (s)
+  const duration = Math.min(2.6, Math.max(0.4, bar * 0.95));
+  PianoAudio.playChord(it.notes, {
+    mode: pr.arpege ? 'arpege' : 'bloc',
+    duration,
+    gap: Math.min(0.06, bar / 8),      // arpège toujours contenu dans la mesure
+  });
+  // Main gauche : fondamentale + quinte une octave plus bas, en plus de l'accord.
+  if (pr.mainGauche) {
+    PianoAudio.playChord(PianoAudio.leftHandNotes(it.chord.root),
+      { mode: 'bloc', duration, velocity: 0.7 });
+  }
+}
+
+/* ---------- Lecture ---------- */
+function prOnBeat(beatIndex, barBeat) {
+  if (barBeat === 0) {
+    const items = prItems();
+    if (items.length) {
+      pr.index = Math.floor(beatIndex / PR_BEATS) % items.length;
+      prRefreshCurrent();
+      prPlayCurrent(items[pr.index]);
+    }
+    if (prRun) prRun.bars++;
+  }
+  prSetBeat(barBeat);
+}
+
+function prPlay() {
+  if (prRun || typeof PianoAudio === 'undefined') return;
+  const items = prItems();
+  if (!items.length) return;
+  pr.index = 0;
+  const metro = PianoAudio.createMetronome({ bpm: pr.bpm, beatsPerBar: PR_BEATS, onBeat: prOnBeat });
+  metro.start();
+  if (!metro.running) { metro.stop(); return; }   // sans Web Audio : on reste à l'arrêt
+  prRun = { metro, bars: 0, startedMs: Date.now() };
+  prSyncPlay();
+}
+
+function prStop() {
+  const run = prRun;
+  prRun = null;                    // d'abord : plus aucun callback ne compte de mesure
+  if (run) {
+    try { run.metro.stop(); } catch (e) { /* déjà arrêté */ }
+    prFinishSession(run);
+  }
+  prSyncPlay();
+  prSetBeat(-1);                   // aucun point allumé
+}
+
+// Session validée à partir de 4 mesures jouées : +20 XP, série du jour, temps cumulé.
+function prFinishSession(run) {
+  if (!run || run.bars < PR_SESSION_BARS) return;
+  const minutes = Math.max(1, Math.round((Date.now() - run.startedMs) / 60000));
+  const state = Progress.practiceDone(minutes, new Date().toISOString().slice(0, 10));
+  prToast(`+${Progress.XP_EVENTS.practiceSession} XP · série ${state.profile.streak} j`);
+}
+
+// Toast éphémère : UN seul élément réutilisé, UN seul timer (jamais empilés).
+function prToast(text) {
+  let el = document.getElementById('pr-toast');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'pr-toast';
+    el.className = 'toast';
+    el.setAttribute('role', 'status');
+    document.body.appendChild(el);
+  }
+  el.textContent = text;
+  el.classList.add('show');
+  if (prToastTimer !== null) clearTimeout(prToastTimer);
+  prToastTimer = setTimeout(() => {
+    prToastTimer = null;
+    el.classList.remove('show');
+  }, PR_TOAST_MS);
+}
+
+/* ---------- Réglages ---------- */
+function prSetBpm(n) {
+  const stepped = Math.round(n / PR_BPM_STEP) * PR_BPM_STEP;
+  pr.bpm = Math.min(PR_BPM_MAX, Math.max(PR_BPM_MIN, stepped));
+  const out = document.getElementById('pr-bpm');
+  if (out) out.textContent = String(pr.bpm);
+  if (prRun) prRun.metro.setBpm(pr.bpm);      // le tempo change sans couper la lecture
+}
+function prToggleOption(field, btn) {
+  pr[field] = !pr[field];
+  btn.classList.toggle('active', pr[field]);
+  btn.setAttribute('aria-pressed', String(pr[field]));
+}
+
+/* ---------- Rendu de l'écran ---------- */
+function renderPratique() {
+  prStop();                                   // un re-render ne laisse jamais une lecture derrière lui
+  const items = prItems();
+  if (!(pr.index >= 0 && pr.index < items.length)) pr.index = 0;
+  const cur = items[pr.index] || null;
+  const useFlats = prUseFlats();
+  const isChant = pr.presetId === 'chant' && !!pr.chant;
+
+  const presetOptions = Pratique.PRESETS.map(p =>
+    `<option value="${esc(p.id)}"${p.id === pr.presetId ? ' selected' : ''}>${esc(p.nom)}</option>`).join('')
+    + (pr.chant
+      ? `<option value="chant"${isChant ? ' selected' : ''}>Accords du chant : ${esc(pr.chant.titre)}</option>`
+      : '');
+  const keyOptions = Chords.KEYS.map(k =>
+    `<option value="${k.pc}"${k.pc === prKeyPc() ? ' selected' : ''}>${k.label}</option>`).join('');
+  const preset = Pratique.presetById(pr.presetId);
+  const desc = isChant
+    ? `Les accords de « ${pr.chant.titre} », dans l'ordre d'apparition.`
+    : (preset ? preset.description : '');
+
+  document.getElementById('view-pratique').innerHTML = `
+    <div class="page-head">
+      <h1>🎹 Pratique</h1>
+      <p class="subtitle">Enchaînez une progression d'accords au métronome</p>
+    </div>
+    <div class="toolbar pr-pickers">
+      <label>Progression <select id="pr-preset">${presetOptions}</select></label>
+      <label>Tonalité <select id="pr-key"${isChant ? ' disabled title="Tonalité d\'affichage du chant"' : ''}>${keyOptions}</select></label>
+    </div>
+    <p class="pr-desc">${esc(desc)}</p>
+    <div id="pr-chips" class="pr-chips">${items.map((it, i) =>
+      `<button type="button" class="pr-chip${i === pr.index ? ' is-current' : ''}"${i === pr.index ? ' aria-current="true"' : ''} data-i="${i}">${esc(it.label)}</button>`).join('')}</div>
+    <div class="pr-stage">
+      <div class="pr-now">
+        <span class="pr-now-label">Accord courant</span>
+        <span id="pr-name" class="pr-name">${esc(cur ? cur.label : '—')}</span>
+        <p id="pr-notes" class="pr-notes">${cur ? 'Notes : ' + esc(prNoteNames(cur)) : ''}</p>
+      </div>
+      <div id="pr-kbd" class="pr-kbd">${cur ? Keyboard.render(cur.notes, null, useFlats, Chords.noteName) : ''}</div>
+    </div>
+    <div class="pr-panel">
+      <div id="pr-beats" class="pr-beats" aria-hidden="true">${'<span class="pr-beat"></span>'.repeat(PR_BEATS)}</div>
+      <div class="pr-transport">
+        <button type="button" id="pr-play" class="pr-play" aria-pressed="false" aria-label="Lancer la lecture">
+          <span class="pr-play-icon" aria-hidden="true">▶</span>
+        </button>
+        <div class="pr-bpm">
+          <button type="button" id="pr-bpm-down" class="btn pr-step" aria-label="Ralentir de 4 BPM">−</button>
+          <span class="pr-bpm-read"><strong id="pr-bpm">${esc(pr.bpm)}</strong><small>BPM</small></span>
+          <button type="button" id="pr-bpm-up" class="btn pr-step" aria-label="Accélérer de 4 BPM">+</button>
+        </div>
+      </div>
+      <div class="pr-toggles">
+        <button type="button" id="pr-left" class="pr-toggle${pr.mainGauche ? ' active' : ''}" aria-pressed="${pr.mainGauche}">🖐 Main gauche</button>
+        <button type="button" id="pr-arp" class="pr-toggle${pr.arpege ? ' active' : ''}" aria-pressed="${pr.arpege}">♪ Arpège</button>
+      </div>
+      <p class="pr-hint">Un accord par mesure · les touches du clavier se jouent au doigt.</p>
+    </div>`;
+
+  document.getElementById('pr-preset').addEventListener('change', e => {
+    pr.presetId = e.target.value;
+    pr.index = 0;
+    renderPratique();
+  });
+  document.getElementById('pr-key').addEventListener('change', e => {
+    pr.keyPc = Chords.mod12(Number(e.target.value));
+    pr.index = 0;
+    renderPratique();
+  });
+  document.getElementById('pr-chips').addEventListener('click', e => {
+    const chip = e.target.closest('.pr-chip');
+    if (!chip) return;
+    const list = prItems();
+    const i = Number(chip.dataset.i);
+    if (!Number.isInteger(i) || !list[i]) return;
+    pr.index = i;
+    prRefreshCurrent();
+    prPlayCurrent(list[i]);
+  });
+  document.getElementById('pr-play').addEventListener('click', () => { if (prRun) prStop(); else prPlay(); });
+  document.getElementById('pr-bpm-down').addEventListener('click', () => prSetBpm(pr.bpm - PR_BPM_STEP));
+  document.getElementById('pr-bpm-up').addEventListener('click', () => prSetBpm(pr.bpm + PR_BPM_STEP));
+  document.getElementById('pr-left').addEventListener('click', e => prToggleOption('mainGauche', e.currentTarget));
+  document.getElementById('pr-arp').addEventListener('click', e => prToggleOption('arpege', e.currentTarget));
+}
+
+// Depuis un chant : « 🎹 Pratiquer ces accords ». Les accords arrivent DÉJÀ
+// transposés et nommés comme ils sont affichés dans le chant.
+function openPratiqueForSong(song, items, useFlats) {
+  pr.chant = { titre: song.titre, items, keyPc: Chords.mod12(song.tonaliteAffichage), useFlats };
+  pr.presetId = 'chant';
+  pr.keyPc = Chords.mod12(song.tonaliteAffichage);   // si on repasse à une présélection
+  pr.index = 0;
+  renderPratique();
+  showView('view-pratique');
+}
+
+/* ---------- Écrans à venir (V2-D/E) ---------- */
 // Placeholders assumés : chaque écran est remplacé par sa propre tâche.
 function soonHTML(icon, titre, sous, tache, note) {
   return `
@@ -588,12 +875,6 @@ function soonHTML(icon, titre, sous, tache, note) {
       <p class="soon-title">Bientôt disponible — ${esc(tache)}</p>
       <p class="soon-note">${esc(note)}</p>
     </div>`;
-}
-
-function renderPratique() {
-  document.getElementById('view-pratique').innerHTML = soonHTML('🎹', 'Pratique',
-    'Jouez des progressions d\'accords au métronome', 'V2-C',
-    'Présélections (I–V–vi–IV…), accords du chant en cours, clavier sonore et métronome réglable.');
 }
 
 function renderLecons() {
@@ -616,6 +897,7 @@ document.getElementById('nav-lecons').addEventListener('click', () => { renderLe
 document.getElementById('nav-progres').addEventListener('click', () => { renderProgres(); showView('view-progres'); });
 bindAudioDelegation(document.getElementById('view-song'));
 bindAudioDelegation(document.getElementById('view-chords'));
+bindAudioDelegation(document.getElementById('view-pratique'));   // clavier sonore de la Pratique
 renderAccueil();
 showView('view-accueil');
 
