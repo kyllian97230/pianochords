@@ -318,14 +318,125 @@
   .profile-name { font-weight: 700; overflow-wrap: anywhere; }
   .profile-level { margin-left: auto; }
 
-  /* --- Écrans à venir (V2-C/D/E) --- */
-  .soon {
-    background: var(--card); border: 1px dashed var(--border-strong); border-radius: var(--r);
-    padding: 30px 20px; text-align: center; box-shadow: var(--shadow);
+  /* ===========================================================
+     Progrès — carte profil (avatar en dégradé, niveau, barre d'XP),
+     tuiles d'aperçu, parcours par module, badges hexagonaux.
+     =========================================================== */
+  .pg-section { margin-top: 24px; }
+  .pg-section h2 { font-size: 1.05em; margin: 0 0 10px; color: var(--muted); font-weight: 600; }
+  .pg-note { margin: -4px 0 12px; color: var(--muted); font-size: 0.85em; }
+
+  .pg-card {
+    display: flex; align-items: center; gap: 16px;
+    background: var(--card); border: 1px solid var(--border); border-radius: var(--r);
+    padding: 18px; box-shadow: var(--shadow);
   }
-  .soon-icon { display: block; font-size: 2.2em; line-height: 1; margin-bottom: 10px; }
-  .soon-title { margin: 0 0 6px; font-weight: 700; color: var(--accent-ink); }
-  .soon-note { margin: 0; color: var(--muted); font-size: 0.9em; }
+  /* avatar : rond en dégradé violet→bleu, halo doux (comme .lg-icon) */
+  .pg-avatar {
+    flex: none; width: 68px; height: 68px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 2em; line-height: 1; background: var(--grad);
+    box-shadow: 0 0 24px rgba(124, 92, 255, .55), inset 0 1px 0 rgba(255, 255, 255, .25);
+  }
+  .pg-ident { flex: 1; min-width: 0; }
+  .pg-name { margin: 0; font-size: 1.25em; font-weight: 800; overflow-wrap: anywhere; }
+  .pg-level { margin: 0 0 8px; color: var(--accent-ink); font-size: 0.9em; font-weight: 700; }
+  .pg-xp {
+    display: block; height: 10px; border-radius: 999px;
+    background: #1b2145; border: 1px solid var(--border); overflow: hidden;
+  }
+  .pg-xp-fill { display: block; height: 100%; background: var(--grad); box-shadow: var(--glow); }
+  .pg-xp-label { margin: 6px 0 0; color: var(--muted); font-size: 0.8em; font-weight: 700; }
+
+  /* pastille hexagonale du niveau (clip-path, pointes en haut et en bas) */
+  .pg-hex-level {
+    flex: none; width: 66px; height: 74px; background: var(--grad); color: #fff;
+    clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    filter: drop-shadow(0 0 14px rgba(124, 92, 255, .55));
+  }
+  .pg-hex-level small {
+    font-size: 0.62em; text-transform: uppercase; letter-spacing: .06em; font-weight: 700; opacity: .92;
+  }
+  .pg-hex-level strong { font-size: 1.5em; font-weight: 800; line-height: 1.1; }
+  .pg-pencil {
+    flex: none; width: 44px; height: 44px; min-height: 44px; padding: 0; align-self: flex-start;
+    border-radius: 50%; background: var(--card-2); border: 1px solid var(--border-strong);
+    color: var(--ink); font-size: 1em; font-family: inherit; cursor: pointer;
+    transition: border-color .15s, box-shadow .15s;
+  }
+  .pg-pencil:hover { border-color: var(--accent); box-shadow: var(--glow); }
+
+  /* édition du profil : prénom + rangée d'avatars */
+  .pg-form { flex-direction: column; align-items: stretch; gap: 12px; }
+  .pg-field { display: flex; flex-direction: column; gap: 6px; color: var(--muted); font-size: 0.9em; }
+  .pg-field input {
+    padding: 11px 12px; border: 1px solid var(--border-strong); border-radius: var(--r-s);
+    font-size: 1em; font-family: inherit; background: var(--field); color: var(--ink); min-height: 44px;
+  }
+  .pg-field input::placeholder { color: #737ba4; }
+  .pg-field input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(124, 92, 255, .3); }
+  .pg-field-label { margin: 4px 0 0; color: var(--muted); font-size: 0.9em; }
+  .pg-avatars { display: flex; gap: 8px; flex-wrap: wrap; }
+  .pg-avatar-choice {
+    width: 46px; height: 46px; min-height: 44px; padding: 0; font-size: 1.35em; line-height: 1;
+    background: var(--card-2); border: 1px solid var(--border-strong); border-radius: 14px;
+    color: var(--ink); font-family: inherit; cursor: pointer;
+    transition: border-color .15s, box-shadow .15s, transform .15s;
+  }
+  .pg-avatar-choice:hover { border-color: var(--accent); }
+  .pg-avatar-choice.active {
+    background: var(--grad); border-color: transparent; box-shadow: var(--glow); transform: translateY(-1px);
+  }
+
+  /* aperçu : 4 tuiles (icône, valeur, libellé) */
+  .pg-tiles { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  .pg-tile {
+    background: var(--card); border: 1px solid var(--border); border-radius: var(--r);
+    padding: 14px 12px; box-shadow: var(--shadow);
+    display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center;
+  }
+  .pg-tile-icon { font-size: 1.5em; line-height: 1.15; }
+  .pg-tile-value { font-size: 1.4em; font-weight: 800; }
+  .pg-tile-label { color: var(--muted); font-size: 0.8em; }
+
+  /* parcours d'apprentissage : une ligne par module */
+  .pg-modules { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+  .pg-module {
+    display: flex; align-items: center; gap: 12px;
+    background: var(--card); border: 1px solid var(--border); border-radius: var(--r);
+    padding: 14px 16px; box-shadow: var(--shadow);
+  }
+  .pg-module-icon {
+    flex: none; width: 40px; height: 40px; border-radius: 12px;
+    background: var(--accent-bg); border: 1px solid rgba(124, 92, 255, .38);
+    display: flex; align-items: center; justify-content: center; font-size: 1.15em; line-height: 1;
+  }
+  .pg-module-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .pg-module-name { font-weight: 700; overflow-wrap: anywhere; }
+  .pg-module .lg-track { margin: 6px 0 0; }
+
+  /* réalisations : badges hexagonaux, gagnés en dégradé, verrouillés en gris */
+  .pg-badges {
+    list-style: none; margin: 0; padding: 0;
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 14px 10px;
+  }
+  .pg-badge { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; }
+  .pg-hex {
+    width: 74px; height: 82px; flex: none;
+    clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);
+    display: flex; align-items: center; justify-content: center; font-size: 1.7em; line-height: 1;
+  }
+  .pg-badge.is-earned .pg-hex { background: var(--grad); filter: drop-shadow(0 0 16px rgba(124, 92, 255, .6)); }
+  .pg-badge.is-locked .pg-hex { background: #1b2145; }
+  .pg-badge.is-locked .pg-hex-emoji { opacity: .38; }
+  .pg-badge.is-locked .pg-badge-label { color: var(--muted); }
+  .pg-badge-label { font-size: 0.78em; font-weight: 700; overflow-wrap: anywhere; }
+  /* texte réservé aux lecteurs d'écran (état + description du badge) */
+  .pg-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  @media (prefers-reduced-motion: reduce) {
+    .pg-avatar-choice, .pg-pencil { transition: none; }
+  }
 
   /* --- Pratique --- */
   /* sélecteurs (progression, tonalité) : même grammaire que la barre de chant */
@@ -612,6 +723,8 @@
     .cards { grid-template-columns: 1fr; gap: 12px; }
     .card { padding: 16px; }
     .btn-small { min-height: 44px; padding: 8px 14px; font-size: 0.9em; }
+    /* les liens de retour (« ← Modules », « ← Retour ») sont aussi des cibles tactiles */
+    .btn-link { min-height: 44px; }
     .song-body { padding: 14px; }
     .diagram-panel { padding: 14px; }
     .position-body { gap: 8px; }
@@ -638,6 +751,17 @@
     .lg-item-actions .btn { flex: 1 1 auto; }
     .lg-game { padding: 14px; }
     .lg-game-name { font-size: 2.2em; }
+    /* Progrès : profil compact (le prénom garde sa place), tuiles en 2×2,
+       hexagones un peu plus petits — 4 par rangée sur 375px. */
+    .pg-card { padding: 14px; gap: 10px; }
+    .pg-avatar { width: 56px; height: 56px; font-size: 1.7em; }
+    .pg-name { font-size: 1.1em; }
+    .pg-hex-level { width: 54px; height: 62px; }
+    .pg-hex-level strong { font-size: 1.25em; }
+    .pg-pencil { width: 44px; height: 44px; }
+    .pg-tiles { grid-template-columns: repeat(2, 1fr); gap: 10px; }
+    .pg-badges { grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 12px 8px; }
+    .pg-hex { width: 64px; height: 72px; font-size: 1.5em; }
   }
 </style>
 </head>

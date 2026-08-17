@@ -22,6 +22,25 @@ les chants sont enregistrés dans le navigateur de l'appareil.
   du domaine public (vérifiés, sources dans `docs/recueil-demarrage-sources.md`) —
   chargez-le via « ⬆ Importer ».
 
+## Mode apprentissage (v2)
+
+Cinq onglets : **Accueil · Partitions · Pratique · Leçons · Progrès**.
+
+- **Accueil** : reprise du dernier chant ouvert et raccourcis vers la Pratique
+  et le dictionnaire d'accords.
+- **Pratique** : progressions présélectionnées (ou les accords d'un chant, via
+  « 🎹 Pratiquer ces accords ») qui défilent au métronome, un accord par mesure,
+  main gauche et arpège en option. Le son est **synthétisé sur l'appareil**
+  (Web Audio) : aucun fichier à télécharger.
+- **Leçons** : 4 modules — Accords (dictionnaire guidé), Progressions, Rythmes,
+  Pratique guidée (jouer l'accord demandé sur le clavier).
+- **Progrès** : profil **local** (prénom et avatar au choix), niveau et barre
+  d'XP, série de jours de pratique, avancement par module et badges.
+
+Tout est stocké dans le navigateur de l'appareil (`cantiques.songs`,
+`pianochords.profile`, `pianochords.progress`) : pas de compte, pas de serveur,
+**aucune donnée envoyée en ligne**.
+
 ## Hébergement (pour l'installation en app / PWA)
 
 Servi en HTTPS (par ex. GitHub Pages : Settings → Pages → branche `master`),
@@ -33,9 +52,15 @@ le site devient installable sur téléphone/tablette et fonctionne hors ligne.
 
 ## Tests
 
+Node, sans dépendance — les parties pures de chaque module :
+
 ```
 node tests/chords.test.js
 node tests/keyboard.test.js
+node tests/progress.test.js
+node tests/audio.test.js
+node tests/pratique.test.js
+node tests/lecons.test.js
 ```
 
 ## Fichiers
@@ -44,5 +69,9 @@ node tests/keyboard.test.js
 |---|---|
 | `chords.js` | Moteur : analyse, transposition, rendu français, positions |
 | `keyboard.js` | Clavier SVG |
-| `app.js` | Interface (liste, éditeur, chant, dictionnaire) |
+| `audio.js` | Son synthétisé (accords, métronome) — Web Audio |
+| `progress.js` | Profil local, XP, niveaux, série de jours, badges |
+| `pratique.js` | Progressions d'accords (présélections, accords d'un chant) |
+| `lecons.js` | Contenu pédagogique des 4 modules (données seules) |
+| `app.js` | Interface (accueil, partitions, pratique, leçons, progrès) |
 | `sw.js`, `manifest.webmanifest` | PWA / hors ligne |

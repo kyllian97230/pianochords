@@ -131,6 +131,90 @@ check('completeItem ne persiste rien hors navigateur (2e appel identique)',
 check('completeItem : module inconnu', Progress.completeItem('zzz'),
   { done: 0, total: 0, moduleComplete: false });
 
+/* =========================================================================
+   BADGES / earnedBadges — fonction PURE : elle lit un profil et une
+   progression, et rend les ids gagnés dans l'ordre de la table.
+   ========================================================================= */
+const BADGE_IDS = ['premier-pas', 'premiere-pratique', 'serie-3', 'premiere-lecon', 'niveau-3', 'module-complet'];
+
+check('table BADGES : ids dans l\'ordre', Progress.BADGES.map(b => b.id), BADGE_IDS);
+check('table BADGES : chaque entrée a emoji, titre et description',
+  Progress.BADGES.every(b => typeof b.emoji === 'string' && b.emoji
+    && typeof b.titre === 'string' && b.titre
+    && typeof b.description === 'string' && b.description.length > 10), true);
+
+// état neuf : aucun badge
+const neufP = Progress.defaultProfile(), neufG = Progress.defaultProgress();
+check('état neuf : aucun badge gagné', Progress.earnedBadges(neufP, neufG), []);
+
+// --- chaque condition, isolée (les autres restent au repos) ---
+check('premier-pas : dès 1 XP',
+  Progress.earnedBadges({ ...neufP, xp: 1 }, neufG), ['premier-pas']);
+check('premiere-pratique : 1 minute de pratique suffit',
+  Progress.earnedBadges(neufP, { ...Progress.defaultProgress(), tempsPratiqueMin: 1 }), ['premiere-pratique']);
+check('premiere-pratique : 0 minute ne suffit pas',
+  Progress.earnedBadges(neufP, { ...Progress.defaultProgress(), tempsPratiqueMin: 0 }), []);
+check('serie-3 : trois jours d\'affilée',
+  Progress.earnedBadges({ ...neufP, streak: 3 }, neufG), ['serie-3']);
+check('serie-3 : deux jours ne suffisent pas',
+  Progress.earnedBadges({ ...neufP, streak: 2 }, neufG), []);
+check('premiere-lecon : une leçon terminée',
+  Progress.earnedBadges(neufP, { ...Progress.defaultProgress(), lecons: 1 }), ['premiere-lecon']);
+// niveau 3 = 600 XP (donc premier-pas est acquis aussi : ordre de la table)
+check('niveau-3 : à 600 XP', Progress.earnedBadges({ ...neufP, xp: 600 }, neufG),
+  ['premier-pas', 'niveau-3']);
+check('niveau-3 : pas à 599 XP', Progress.earnedBadges({ ...neufP, xp: 599 }, neufG),
+  ['premier-pas']);
+const complet = Progress.defaultProgress();
+complet.modules.rythmes = complet.totals.rythmes;
+check('module-complet : un module au total', Progress.earnedBadges(neufP, complet), ['module-complet']);
+const presqueComplet = Progress.defaultProgress();
+presqueComplet.modules.rythmes = presqueComplet.totals.rythmes - 1;
+check('module-complet : un item avant le total, rien',
+  Progress.earnedBadges(neufP, presqueComplet), []);
+
+// --- combinaisons ---
+check('combinaison : XP + pratique (les deux premiers badges)',
+  Progress.earnedBadges({ ...neufP, xp: 25 }, { ...Progress.defaultProgress(), tempsPratiqueMin: 12 }),
+  ['premier-pas', 'premiere-pratique']);
+const tout = Progress.defaultProgress();
+tout.modules = { accords: 12, rythmes: 6, progressions: 8, pratique: 10 };
+tout.lecons = 4;
+tout.tempsPratiqueMin = 84;
+check('combinaison : tout gagné, dans l\'ordre de la table',
+  Progress.earnedBadges({ prenom: 'Kyllian', avatar: '🔥', xp: 1200, streak: 12, lastDay: '2026-08-17' }, tout),
+  BADGE_IDS);
+check('un badge gagné n\'est jamais dupliqué',
+  new Set(Progress.earnedBadges({ ...neufP, xp: 5000, streak: 30 }, tout)).size,
+  Progress.earnedBadges({ ...neufP, xp: 5000, streak: 30 }, tout).length);
+
+// --- pureté : aucune entrée mutée, aucun état partagé ---
+const pAvant = { prenom: 'Anne', avatar: '🎵', xp: 640, streak: 4, lastDay: '2026-08-17' };
+const gAvant = { modules: { accords: 12, rythmes: 2, progressions: 0, pratique: 0 },
+  totals: { accords: 12, rythmes: 6, progressions: 8, pratique: 10 },
+  lecons: 1, tempsPratiqueMin: 30, badges: [] };
+const pCopie = JSON.parse(JSON.stringify(pAvant)), gCopie = JSON.parse(JSON.stringify(gAvant));
+const gagnes = Progress.earnedBadges(pAvant, gAvant);
+check('earnedBadges lit correctement un état avancé', gagnes,
+  ['premier-pas', 'premiere-pratique', 'serie-3', 'premiere-lecon', 'niveau-3', 'module-complet']);
+check('earnedBadges est pure : le profil reçu n\'est pas muté', pAvant, pCopie);
+check('earnedBadges est pure : la progression reçue n\'est pas mutée', gAvant, gCopie);
+check('earnedBadges ne touche pas au tableau badges enregistré', gAvant.badges, []);
+check('earnedBadges rend un tableau neuf à chaque appel',
+  Progress.earnedBadges(pAvant, gAvant) !== Progress.earnedBadges(pAvant, gAvant), true);
+check('la table BADGES n\'est pas modifiée par un appel', Progress.BADGES.map(b => b.id), BADGE_IDS);
+
+// --- entrées douteuses : jamais d'exception, jamais de badge indu ---
+check('entrées absentes : aucun badge', Progress.earnedBadges(undefined, undefined), []);
+check('entrées corrompues : aucun badge', Progress.earnedBadges('nope', 42), []);
+check('XP négative : aucun badge', Progress.earnedBadges({ xp: -10 }, { tempsPratiqueMin: -3 }), []);
+check('compteur de module au-delà du total : badge quand même',
+  Progress.earnedBadges(neufP, { modules: { accords: 99 } }), ['module-complet']);
+
+// --- cohérence avec la tuile « Objectifs atteints » de l'écran Progrès ---
+check('nombre de badges gagnés ≤ taille de la table',
+  Progress.earnedBadges(pAvant, gAvant).length <= Progress.BADGES.length, true);
+
 // --- BILAN ---
 console.log(`${passed} réussite(s), ${failed} échec(s)`);
 if (failed) process.exit(1);

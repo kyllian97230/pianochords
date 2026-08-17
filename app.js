@@ -1287,25 +1287,182 @@ function renderLecons() {
   lgRender();
 }
 
-/* ---------- Écrans à venir (V2-E) ---------- */
-// Placeholder assumé : l'écran est remplacé par sa propre tâche.
-function soonHTML(icon, titre, sous, tache, note) {
+/* =========================================================================
+   Progrès — profil local, niveau/XP, aperçu, parcours par module, badges.
+
+   Rien n'est calculé ici : progress.js fournit le niveau (levelForXp) et les
+   badges gagnés (earnedBadges, fonction pure) ; cet écran ne fait que mettre
+   en page l'état lu par Progress.load(). Aucun compte, aucun réseau.
+
+   Deux états seulement, portés par `pgEdit` : lecture et édition du profil.
+   Comme pour les Leçons, entrer par l'onglet repart toujours de la lecture.
+   ========================================================================= */
+const PG_AVATARS = ['🎹', '🎵', '🎶', '🙏', '✝️', '🕊️', '🌟', '🎼', '❤️', '🔥'];
+const PG_NAME_MAX = 20;
+// Ordre d'affichage du parcours (celui de la maquette), indépendant de
+// l'ordre des cartes de Leçons.
+const PG_MODULE_ORDER = ['accords', 'rythmes', 'progressions', 'pratique'];
+
+let pgEdit = false;          // carte profil en mode édition
+let pgAvatarDraft = null;    // avatar choisi pendant l'édition (null = celui du profil)
+
+// « 45 min » sous l'heure, « 1h 24 » au-delà.
+function pgMinutesLabel(min) {
+  const m = Number.isFinite(min) && min > 0 ? Math.floor(min) : 0;
+  if (m < 60) return m + ' min';
+  return Math.floor(m / 60) + 'h ' + String(m % 60).padStart(2, '0');
+}
+
+// Icône et nom d'un module : lecons.js reste la source unique des libellés.
+function pgModuleMeta(id) {
+  const m = typeof Lecons !== 'undefined' ? Lecons.MODULES.find(x => x.id === id) : null;
+  return { icone: m ? m.icone : '•', titre: m ? m.titre : id };
+}
+
+function pgTileHTML(icon, valeur, libelle) {
   return `
-    <div class="page-head">
-      <h1>${icon} ${esc(titre)}</h1>
-      <p class="subtitle">${esc(sous)}</p>
-    </div>
-    <div class="soon">
-      <span class="soon-icon" aria-hidden="true">${icon}</span>
-      <p class="soon-title">Bientôt disponible — ${esc(tache)}</p>
-      <p class="soon-note">${esc(note)}</p>
+    <li class="pg-tile">
+      <span class="pg-tile-icon" aria-hidden="true">${esc(icon)}</span>
+      <span class="pg-tile-value">${esc(valeur)}</span>
+      <span class="pg-tile-label">${esc(libelle)}</span>
+    </li>`;
+}
+
+function pgProfileHTML(profile, lvl) {
+  const pct = lvl.needed > 0 ? Math.min(100, Math.round(lvl.intoLevel * 100 / lvl.needed)) : 0;
+  return `
+    <div class="pg-card">
+      <span class="pg-avatar" aria-hidden="true">${esc(profile.avatar)}</span>
+      <div class="pg-ident">
+        <p class="pg-name">${esc(profile.prenom)}</p>
+        <p class="pg-level">Niveau ${esc(lvl.level)}</p>
+        <span class="pg-xp" aria-hidden="true"><span class="pg-xp-fill" style="width:${pct}%"></span></span>
+        <p class="pg-xp-label">${esc(lvl.intoLevel)} / ${esc(lvl.needed)} XP</p>
+      </div>
+      <span class="pg-hex-level" aria-hidden="true"><small>Niveau</small><strong>${esc(lvl.level)}</strong></span>
+      <button type="button" id="pg-edit" class="pg-pencil"
+        aria-label="Modifier le profil" title="Modifier le prénom et l'avatar">✏️</button>
     </div>`;
 }
 
+function pgEditHTML(profile) {
+  const avatar = pgAvatarDraft || profile.avatar;
+  const choix = PG_AVATARS.map(a => {
+    const on = a === avatar;
+    return `<button type="button" class="pg-avatar-choice${on ? ' active' : ''}" data-avatar="${esc(a)}"` +
+      ` aria-pressed="${on}" aria-label="Avatar ${esc(a)}">${esc(a)}</button>`;
+  }).join('');
+  return `
+    <form class="pg-card pg-form" id="pg-form">
+      <label class="pg-field">Prénom
+        <input id="pg-prenom" type="text" maxlength="${PG_NAME_MAX}" value="${esc(profile.prenom)}"
+          autocomplete="given-name" placeholder="Votre prénom">
+      </label>
+      <p class="pg-field-label">Avatar</p>
+      <div class="pg-avatars" id="pg-avatars">${choix}</div>
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary">Enregistrer</button>
+        <button type="button" class="btn" id="pg-cancel">Annuler</button>
+      </div>
+    </form>`;
+}
+
+function pgBadgesHTML(earned) {
+  const cells = Progress.BADGES.map(b => {
+    const on = earned.includes(b.id);
+    return `
+      <li class="pg-badge${on ? ' is-earned' : ' is-locked'}" title="${esc(b.titre + ' — ' + b.description)}">
+        <span class="pg-hex" aria-hidden="true"><span class="pg-hex-emoji">${esc(on ? b.emoji : '🔒')}</span></span>
+        <span class="pg-badge-label">${esc(b.titre)}</span>
+        <span class="pg-sr">${on ? 'Gagné' : 'Verrouillé'} — ${esc(b.description)}</span>
+      </li>`;
+  }).join('');
+  return `<ul class="pg-badges">${cells}</ul>`;
+}
+
+// Enregistre prénom et avatar SANS toucher au reste : l'état complet est relu
+// et seuls ces deux champs changent (Progress.save réécrit les deux clés).
+function pgSaveProfile() {
+  const input = document.getElementById('pg-prenom');
+  const saisi = input ? input.value.trim().slice(0, PG_NAME_MAX) : '';
+  const state = Progress.load();
+  if (saisi) state.profile.prenom = saisi;                    // vide : prénom actuel conservé
+  if (PG_AVATARS.includes(pgAvatarDraft)) state.profile.avatar = pgAvatarDraft;
+  Progress.save(state);
+  pgEdit = false;
+  pgAvatarDraft = null;
+  pgRender();
+  prToast('✔ Profil enregistré');
+}
+
+function pgRender() {
+  const { profile, progress } = Progress.load();
+  const lvl = Progress.levelForXp(profile.xp);
+  const earned = Progress.earnedBadges(profile, progress);
+  const modules = PG_MODULE_ORDER.map(id => {
+    const meta = pgModuleMeta(id);
+    return `
+      <li class="pg-module">
+        <span class="pg-module-icon" aria-hidden="true">${esc(meta.icone)}</span>
+        <span class="pg-module-main">
+          <span class="pg-module-name">${esc(meta.titre)}</span>
+          <span class="lg-track">${lgBarHTML(progress.modules[id] || 0, progress.totals[id] || 0)}</span>
+        </span>
+      </li>`;
+  }).join('');
+
+  document.getElementById('view-progres').innerHTML = `
+    <div class="page-head">
+      <h1>📈 Progrès</h1>
+      <p class="subtitle">Votre profil, votre niveau et vos badges</p>
+    </div>
+    ${pgEdit ? pgEditHTML(profile) : pgProfileHTML(profile, lvl)}
+    <div class="pg-section">
+      <h2>Aperçu</h2>
+      <ul class="pg-tiles">
+        ${pgTileHTML('📚', progress.lecons, 'Leçons terminées')}
+        ${pgTileHTML('⏱', pgMinutesLabel(progress.tempsPratiqueMin), 'Temps de pratique')}
+        ${pgTileHTML('🔥', profile.streak, 'Série actuelle (jours)')}
+        ${pgTileHTML('⭐', earned.length, 'Objectifs atteints')}
+      </ul>
+    </div>
+    <div class="pg-section">
+      <h2>Parcours d'apprentissage</h2>
+      <ul class="pg-modules">${modules}</ul>
+    </div>
+    <div class="pg-section">
+      <h2>Réalisations</h2>
+      <p class="pg-note">${esc(earned.length)} objectif(s) atteint(s) sur ${esc(Progress.BADGES.length)}.</p>
+      ${pgBadgesHTML(earned)}
+    </div>`;
+
+  const edit = document.getElementById('pg-edit');
+  if (edit) edit.addEventListener('click', () => { pgEdit = true; pgAvatarDraft = null; pgRender(); });
+  const cancel = document.getElementById('pg-cancel');
+  if (cancel) cancel.addEventListener('click', () => { pgEdit = false; pgAvatarDraft = null; pgRender(); });
+  const avatars = document.getElementById('pg-avatars');
+  if (avatars) {
+    avatars.addEventListener('click', e => {
+      const b = e.target.closest('[data-avatar]');
+      if (!b) return;
+      pgAvatarDraft = b.dataset.avatar;
+      // Marquage sans re-render : le prénom en cours de saisie est préservé.
+      avatars.querySelectorAll('.pg-avatar-choice').forEach(c => {
+        const on = c === b;
+        c.classList.toggle('active', on);
+        c.setAttribute('aria-pressed', String(on));
+      });
+    });
+  }
+  const form = document.getElementById('pg-form');
+  if (form) form.addEventListener('submit', e => { e.preventDefault(); pgSaveProfile(); });
+}
+
+// Entrée par l'onglet : toujours en lecture, jamais un brouillon d'édition.
 function renderProgres() {
-  document.getElementById('view-progres').innerHTML = soonHTML('📈', 'Progrès',
-    'Votre profil, votre niveau et vos badges', 'V2-E',
-    'Profil éditable, barre d\'XP, série de jours de pratique, avancement par module et badges.');
+  pgEdit = false;
+  pgAvatarDraft = null;
+  pgRender();
 }
 
 /* ---------- Démarrage ---------- */

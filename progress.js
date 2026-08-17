@@ -73,6 +73,48 @@
   }
 
   /* =======================================================================
+     Badges — la table est le SEUL endroit où un badge existe : id, emoji,
+     titre et description pour l'affichage ; la condition juste en dessous.
+     ======================================================================= */
+  const BADGES = [
+    { id: 'premier-pas', emoji: '🎵', titre: 'Premiers pas',
+      description: 'Vos premiers points d\'expérience : la route est ouverte.' },
+    { id: 'premiere-pratique', emoji: '🎹', titre: 'Première pratique',
+      description: 'Une première minute de pratique au métronome.' },
+    { id: 'serie-3', emoji: '🔥', titre: '3 jours d\'affilée',
+      description: 'Trois jours de pratique consécutifs — c\'est là que tout se joue.' },
+    { id: 'premiere-lecon', emoji: '📚', titre: 'Première leçon',
+      description: 'Une leçon menée jusqu\'au bout.' },
+    { id: 'niveau-3', emoji: '⭐', titre: 'Niveau 3',
+      description: 'Niveau 3 atteint (600 XP cumulés).' },
+    { id: 'module-complet', emoji: '🏆', titre: 'Module maîtrisé',
+      description: 'Un module des Leçons terminé à 100 %.' },
+  ];
+
+  // Conditions, par id : profil et progression DÉJÀ normalisés.
+  const BADGE_RULES = {
+    'premier-pas': (p) => p.xp > 0,
+    'premiere-pratique': (p, g) => g.tempsPratiqueMin >= 1,
+    'serie-3': (p) => p.streak >= 3,
+    'premiere-lecon': (p, g) => g.lecons >= 1,
+    'niveau-3': (p) => levelForXp(p.xp).level >= 3,
+    'module-complet': (p, g) => Object.keys(g.modules).some(k => g.modules[k] >= g.totals[k]),
+  };
+
+  /* -----------------------------------------------------------------------
+     earnedBadges(profile, progress) → ids gagnés, dans l'ordre de BADGES.
+
+     PURE : mergeProfile / mergeProgress normalisent ET copient, donc rien de
+     ce qui est reçu n'est lu de travers ni modifié, et un stockage corrompu
+     ne peut pas offrir un badge indu (ni faire échouer l'affichage).
+     ----------------------------------------------------------------------- */
+  function earnedBadges(profile, progress) {
+    const p = mergeProfile(profile);
+    const g = mergeProgress(progress);
+    return BADGES.filter(b => BADGE_RULES[b.id](p, g)).map(b => b.id);
+  }
+
+  /* =======================================================================
      Persistance — côté navigateur uniquement (localStorage). En Node, ces
      fonctions rendent simplement les valeurs par défaut.
      ======================================================================= */
@@ -212,6 +254,7 @@
     XP_EVENTS, PROFILE_KEY, PROGRESS_KEY,
     levelThreshold, levelForXp, dayNumber, updateStreak,
     defaultProfile, defaultProgress, applyItemDone,
+    BADGES, earnedBadges,
     load, save, addXp, completeItem, practiceDone,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = Progress;

@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE = 'pianochords-v10';
+const CACHE = 'pianochords-v11';
 const ASSETS = [
   './', './index.html', './chords.js', './keyboard.js', './progress.js', './audio.js',
   './pratique.js', './lecons.js', './app.js',
