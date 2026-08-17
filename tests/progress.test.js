@@ -83,6 +83,54 @@ check('les fonctions pures ne dépendent pas de localStorage', typeof localStora
 check('load() rend les défauts hors navigateur', Progress.load(),
   { profile: Progress.defaultProfile(), progress: Progress.defaultProgress() });
 
+/* =========================================================================
+   applyItemDone — un item de leçon terminé (fonction PURE)
+   ========================================================================= */
+const base = Progress.defaultProgress();
+const r1 = Progress.applyItemDone(base, 'accords');
+check('un item fait : compteur à 1', r1.done, 1);
+check('un item fait : total rendu', r1.total, 12);
+check('un item fait : module pas encore terminé', r1.moduleComplete, false);
+check('un item fait : lecons inchangé', r1.progress.lecons, 0);
+check('un item fait : les autres modules ne bougent pas', r1.progress.modules.rythmes, 0);
+check('applyItemDone est pure : l\'objet reçu n\'est pas muté', base.modules.accords, 0);
+
+// dernier item d'un module : lecons + 1 et 30 XP à créditer
+const presque = Progress.defaultProgress();
+presque.modules.rythmes = 5;
+const r2 = Progress.applyItemDone(presque, 'rythmes');
+check('dernier item : compteur au total', [r2.done, r2.total], [6, 6]);
+check('dernier item : module terminé', r2.moduleComplete, true);
+check('dernier item : une leçon de plus', r2.progress.lecons, 1);
+check('dernier item : XP de leçon à créditer', r2.xp, Progress.XP_EVENTS.lessonDone);
+
+// plafond : idempotent, aucune leçon ni XP supplémentaire
+const plein = Progress.defaultProgress();
+plein.modules.rythmes = 6;
+plein.lecons = 1;
+const r3 = Progress.applyItemDone(plein, 'rythmes');
+check('au plafond : compteur inchangé', r3.done, 6);
+check('au plafond : ni leçon ni XP',
+  [r3.moduleComplete, r3.progress.lecons, r3.xp], [false, 1, 0]);
+check('au plafond : deux appels de plus ne changent rien',
+  Progress.applyItemDone(r3.progress, 'rythmes').progress.modules.rythmes, 6);
+
+// module inconnu : état rigoureusement inchangé
+const r4 = Progress.applyItemDone(Progress.defaultProgress(), 'solfège');
+check('module inconnu : progression inchangée', r4.progress, Progress.defaultProgress());
+check('module inconnu : rien à créditer',
+  [r4.done, r4.total, r4.moduleComplete, r4.xp], [0, 0, false, 0]);
+check('progression corrompue = repartie des défauts',
+  Progress.applyItemDone('pas un objet', 'accords').done, 1);
+
+// completeItem : gardé navigateur — hors navigateur il calcule sans persister
+check('completeItem rend le premier item', Progress.completeItem('accords'),
+  { done: 1, total: 12, moduleComplete: false });
+check('completeItem ne persiste rien hors navigateur (2e appel identique)',
+  Progress.completeItem('accords'), { done: 1, total: 12, moduleComplete: false });
+check('completeItem : module inconnu', Progress.completeItem('zzz'),
+  { done: 0, total: 0, moduleComplete: false });
+
 // --- BILAN ---
 console.log(`${passed} réussite(s), ${failed} échec(s)`);
 if (failed) process.exit(1);

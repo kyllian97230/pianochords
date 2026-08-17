@@ -109,6 +109,9 @@ function showView(id) {
   // Quitter l'écran Pratique arrête la lecture (et valide la session) :
   // aucun métronome ne continue derrière une vue masquée.
   if (id !== 'view-pratique') prStop();
+  // Même règle pour les Leçons : écoutes d'accords, motifs de rythme et
+  // timers du jeu meurent avec l'écran.
+  if (id !== 'view-lecons') lgStop();
   for (const v of VIEWS) document.getElementById(v).classList.toggle('hidden', v !== id);
   const active = VIEW_TAB[id];
   for (const t of TABS) document.getElementById(t).classList.toggle('active', t === active);
@@ -574,6 +577,7 @@ function renderChordsPage() {
     `<button class="btn btn-small suf-btn${suf === dictSuffix ? ' active' : ''}" data-suffix="${suf}">${label}</button>`).join('');
   const useFlats = Chords.keyUsesFlats(dictRoot);
   document.getElementById('view-chords').innerHTML = `
+    <button class="btn btn-link" id="ch-back">← Leçons</button>
     <div class="page-head">
       <h1>🎹 Dictionnaire d'accords</h1>
       <p class="subtitle">Choisissez un accord pour voir comment le jouer</p>
@@ -583,6 +587,11 @@ function renderChordsPage() {
       <div class="picker-row">${sufBtns}</div>
     </div>
     <div class="diagram-panel">${diagramsHTML({ root: dictRoot, suffix: dictSuffix, bass: null }, 0, useFlats)}</div>`;
+  // Le dictionnaire appartient à l'onglet Leçons (VIEW_TAB) : son retour y ramène.
+  document.getElementById('ch-back').addEventListener('click', () => {
+    renderLecons();
+    showView('view-lecons');
+  });
   document.querySelectorAll('#view-chords .root-btn').forEach(b =>
     b.addEventListener('click', () => { dictRoot = Number(b.dataset.root); renderChordsPage(); }));
   document.querySelectorAll('#view-chords .suf-btn').forEach(b =>
@@ -862,8 +871,424 @@ function openPratiqueForSong(song, items, useFlats) {
   showView('view-pratique');
 }
 
-/* ---------- Écrans à venir (V2-D/E) ---------- */
-// Placeholders assumés : chaque écran est remplacé par sa propre tâche.
+// Depuis une leçon de Progressions : « 🎹 S'exercer ». La présélection et la
+// tonalité imposées par la leçon deviennent celles de l'écran Pratique.
+function openPratiquePreset(presetId, keyPc) {
+  if (!Pratique.presetById(presetId)) return;
+  pr.presetId = presetId;
+  if (Number.isInteger(keyPc)) pr.keyPc = Chords.mod12(keyPc);
+  pr.index = 0;
+  renderPratique();
+  showView('view-pratique');
+}
+
+/* =========================================================================
+   Leçons — 4 modules dans UNE seule section (#view-lecons).
+
+   L'état de navigation tient dans `lg.module` (null = accueil des cartes) :
+   aucune vue supplémentaire, aucun historique à maintenir. Revenir sur
+   l'onglet Leçons repart toujours de l'accueil (renderLecons).
+
+   Règle de sûreté, calquée sur l'écran Pratique : TOUT ce qui sonne ou
+   temporise est référencé dans lgMetro / lgVoices / lgTimers, et lgStop()
+   est le seul point de sortie — appelé par showView (changement de vue) et
+   par lgRender (re-render). Rien ne peut survivre à la disparition de l'écran.
+
+   Modèle de progression assumé : progress.js compte un NOMBRE d'items faits,
+   pas un identifiant par item. Les items d'une liste sont donc considérés
+   « faits » du haut vers le bas (les `done` premiers), et « ✔ Fait » avance
+   simplement le compteur. C'est une approximation : marquer le 5e item alors
+   que le compteur vaut 0 cochera visuellement le 1er. Acceptée telle quelle —
+   les parcours sont pensés pour être suivis dans l'ordre.
+   ========================================================================= */
+const LG_CHORD_GAP = 0.6;      // secondes entre deux accords d'une écoute
+const LG_RH_BARS = 2;          // mesures jouées par un motif de rythme
+const LG_ERR_MS = 300;         // durée du marquage rouge d'une fausse touche
+const LG_WIN_MS = 750;         // glow de succès avant de passer à l'exercice suivant
+
+const lg = { module: null, won: false };
+let lgVoices = [];             // voix d'accords programmées (écoute d'une progression)
+let lgMetro = null;            // métronome d'un motif de rythme
+let lgTimers = [];             // arrêts automatiques, effacement d'erreur, succès
+const lgPicked = new Set();    // touches cliquées dans la pratique guidée
+
+/* ---------- Arrêt total (unique point de sortie) ---------- */
+function lgStop() {
+  for (const id of lgTimers) clearTimeout(id);
+  lgTimers = [];
+  if (lgMetro) {
+    try { lgMetro.stop(); } catch (e) { /* déjà arrêté */ }
+    lgMetro = null;
+  }
+  for (const v of lgVoices) {
+    // stop() avant l'instant de départ annule la voix : rien ne sonnera.
+    try { v.osc.stop(); } catch (e) { /* déjà éteinte */ }
+    try { v.harm.stop(); } catch (e) { /* déjà éteinte */ }
+  }
+  lgVoices = [];
+  // Remise au repos des témoins visuels (sans effet si l'écran n'est pas rendu).
+  document.querySelectorAll('#view-lecons .lg-listen.is-playing').forEach(b => {
+    b.classList.remove('is-playing');
+    b.setAttribute('aria-pressed', 'false');
+  });
+  document.querySelectorAll('#view-lecons .lg-beat.is-on')
+    .forEach(d => d.classList.remove('is-on'));
+}
+
+/* ---------- Fragments partagés ---------- */
+function lgCounts(moduleId) {
+  const g = Progress.load().progress;
+  return { done: g.modules[moduleId] || 0, total: g.totals[moduleId] || 0 };
+}
+function lgBarHTML(done, total) {
+  const pct = total > 0 ? Math.min(100, Math.round(done * 100 / total)) : 0;
+  return `<span class="lg-meter"><span class="lg-meter-fill" style="width:${pct}%"></span></span>` +
+    `<span class="lg-count">${esc(done)}/${esc(total)}</span>`;
+}
+function lgHeadHTML(mod, done, total) {
+  return `
+    <button type="button" class="btn btn-link" id="lg-back">← Modules</button>
+    <div class="page-head">
+      <h1>${esc(mod.icone)} ${esc(mod.titre)}</h1>
+      <p class="subtitle">${esc(mod.description)}</p>
+    </div>
+    <div class="lg-track">${lgBarHTML(done, total)}</div>`;
+}
+function lgTickHTML(isDone) {
+  return `<span class="lg-tick${isDone ? ' is-done' : ''}" aria-hidden="true">${isDone ? '✔' : ''}</span>`;
+}
+function lgDoneBtnHTML(isDone, i) {
+  return isDone ? '' :
+    `<button type="button" class="btn btn-small" data-act="fait" data-i="${i}">✔ Fait</button>`;
+}
+function lgFullHTML(done, total) {
+  return done >= total && total > 0
+    ? '<p class="lg-full">✔ Module terminé — bravo, la leçon est comptée dans vos progrès.</p>' : '';
+}
+
+/* ---------- Accueil : les 4 cartes ---------- */
+function lgHomeHTML() {
+  const g = Progress.load().progress;
+  const cards = Lecons.MODULES.map(m => {
+    const done = g.modules[m.id] || 0, total = g.totals[m.id] || 0;
+    return `
+      <button type="button" class="lg-card" data-module="${esc(m.id)}">
+        <span class="lg-icon" aria-hidden="true">${esc(m.icone)}</span>
+        <span class="lg-card-main">
+          <span class="lg-card-title">${esc(m.titre)}</span>
+          <span class="lg-card-note">${esc(m.description)}</span>
+          <span class="lg-track">${lgBarHTML(done, total)}</span>
+        </span>
+        <span class="lg-chev" aria-hidden="true">›</span>
+      </button>`;
+  }).join('');
+  return `
+    <div class="page-head">
+      <h1>📚 Leçons</h1>
+      <p class="subtitle">Choisissez un module</p>
+    </div>
+    <div class="lg-modules">${cards}</div>`;
+}
+
+/* ---------- Module Accords ---------- */
+function lgAccordsHTML(mod) {
+  const { done, total } = lgCounts(mod.id);
+  const items = Lecons.ACCORDS_ITEMS.map((it, i) => {
+    const isDone = i < done;
+    const chord = { root: it.root, suffix: it.suffix, bass: null };
+    const nom = Chords.renderChord(chord, 0, Chords.keyUsesFlats(it.root));
+    return `
+      <li class="lg-item${isDone ? ' is-done' : ''}">
+        ${lgTickHTML(isDone)}
+        <div class="lg-item-main">
+          <p class="lg-item-title">${esc(it.titre)} <span class="badge">${esc(nom)}</span></p>
+          <p class="lg-item-note">${esc(it.astuce)}</p>
+        </div>
+        <div class="lg-item-actions">
+          <button type="button" class="btn btn-small" data-act="voir" data-i="${i}">Voir</button>
+          ${lgDoneBtnHTML(isDone, i)}
+        </div>
+      </li>`;
+  }).join('');
+  return lgHeadHTML(mod, done, total) + `<ul class="lg-list">${items}</ul>` + lgFullHTML(done, total);
+}
+
+/* ---------- Module Progressions ---------- */
+function lgProgressionsHTML(mod) {
+  const { done, total } = lgCounts(mod.id);
+  const items = Lecons.PROGRESSIONS_ITEMS.map((it, i) => {
+    const isDone = i < done;
+    const chips = Pratique.buildProgression(it.presetId, it.keyPc)
+      .map(p => `<span class="chip">${esc(p.label)}</span>`).join('');
+    return `
+      <li class="lg-item${isDone ? ' is-done' : ''}">
+        ${lgTickHTML(isDone)}
+        <div class="lg-item-main">
+          <p class="lg-item-title">${esc(it.titre)}</p>
+          <p class="lg-item-note">${esc(it.theorie)}</p>
+          <div class="lg-item-chips">${chips}</div>
+        </div>
+        <div class="lg-item-actions">
+          <button type="button" class="btn btn-small lg-listen" data-act="ecouter" data-i="${i}" aria-pressed="false">▶ Écouter</button>
+          <button type="button" class="btn btn-small" data-act="exercer" data-i="${i}">🎹 S'exercer</button>
+          ${lgDoneBtnHTML(isDone, i)}
+        </div>
+      </li>`;
+  }).join('');
+  return lgHeadHTML(mod, done, total) + `<ul class="lg-list">${items}</ul>` + lgFullHTML(done, total);
+}
+
+/* ---------- Module Rythmes ---------- */
+function lgRythmesHTML(mod) {
+  const { done, total } = lgCounts(mod.id);
+  const items = Lecons.RYTHMES_ITEMS.map((it, i) => {
+    const isDone = i < done;
+    const dots = it.mesures
+      .map(a => `<span class="lg-beat lg-a${esc(a)}"></span>`).join('');
+    return `
+      <li class="lg-item${isDone ? ' is-done' : ''}">
+        ${lgTickHTML(isDone)}
+        <div class="lg-item-main">
+          <p class="lg-item-title">${esc(it.titre)} <span class="badge">${esc(it.bpm)} BPM</span></p>
+          <p class="lg-item-note">${esc(it.description)}</p>
+          <div class="lg-beats" id="lg-beats-${i}" aria-hidden="true">${dots}</div>
+        </div>
+        <div class="lg-item-actions">
+          <button type="button" class="btn btn-small lg-listen" data-act="ecouter" data-i="${i}" aria-pressed="false">▶ Écouter</button>
+          ${lgDoneBtnHTML(isDone, i)}
+        </div>
+      </li>`;
+  }).join('');
+  return lgHeadHTML(mod, done, total)
+    + `<p class="lg-note">Chaque écoute joue ${LG_RH_BARS} mesures puis s'arrête d'elle-même. Le gros point est le temps fort.</p>`
+    + `<ul class="lg-list">${items}</ul>` + lgFullHTML(done, total);
+}
+
+/* ---------- Module Pratique guidée ---------- */
+// L'exercice courant est le premier non fait : le compteur du module EST
+// l'index de progression du jeu.
+function lgGameItem() {
+  return Lecons.PRATIQUE_ITEMS[lgCounts('pratique').done] || null;
+}
+function lgGameExpected(item) {
+  const positions = Chords.chordPositions({ root: item.root, suffix: item.suffix, bass: null }, 0);
+  if (!positions) return [];
+  return (positions[item.position] || positions[0]).notes;
+}
+
+function lgPratiqueHTML(mod) {
+  const { done, total } = lgCounts(mod.id);
+  const head = lgHeadHTML(mod, done, total);
+  const item = lgGameItem();
+  if (!item) return head + lgFullHTML(done, total);
+  const useFlats = Chords.keyUsesFlats(item.root);
+  const chord = { root: item.root, suffix: item.suffix, bass: null };
+  const expected = lgGameExpected(item);
+  const noms = expected.map(n => Chords.noteName(n % 12, useFlats)).join(' – ');
+  return head + `
+    <div class="lg-game" id="lg-game">
+      <span class="lg-game-label">Jouez cet accord</span>
+      <span class="lg-game-name">${esc(Chords.renderChord(chord, 0, useFlats))}</span>
+      <p class="lg-game-pos">${esc(noms)}</p>
+      <p class="lg-game-consigne">${esc(item.consigne)}</p>
+      <div class="lg-kbd" id="lg-kbd">${Keyboard.render([], null, useFlats, Chords.noteName)}</div>
+      <p class="lg-hint">Maintenez les touches jusqu'à ce que toutes soient illuminées (${esc(expected.length)} touches).</p>
+      <div class="lg-game-actions">
+        <button type="button" class="btn" id="lg-reset">↺ Réinitialiser</button>
+      </div>
+      <p class="lg-game-step">Exercice ${esc(done + 1)} sur ${esc(total)}</p>
+    </div>`;
+}
+
+/* ---------- Marquage des touches du jeu ---------- */
+// Les dégradés référencés appartiennent au SVG COURANT (keyboard.js pose des
+// ids uniques) : jamais un defs partagé avec une vue masquée, qui pourrait
+// invalider la référence et faire disparaître la touche.
+function lgSvgIds() {
+  const kbd = document.getElementById('lg-kbd');
+  const grad = kbd && kbd.querySelector('linearGradient[id$="-on"]');
+  const glow = kbd && kbd.querySelector('filter[id$="-glow"]');
+  return { grad: grad ? grad.id : '', glow: glow ? glow.id : '' };
+}
+function lgMarkKey(path, state) {
+  // Le style d'origine est mémorisé au premier marquage : le restaurer rend
+  // exactement la touche telle que keyboard.js l'a dessinée.
+  if (path.dataset.lgBase === undefined) path.dataset.lgBase = path.getAttribute('style') || '';
+  path.classList.remove('lg-sel', 'lg-err');
+  path.removeAttribute('filter');
+  if (state === 'none') { path.setAttribute('style', path.dataset.lgBase); return; }
+  if (state === 'err') {
+    path.setAttribute('style', 'fill:#ef4444;stroke:#b91c1c');
+    path.classList.add('lg-err');
+    return;
+  }
+  const ids = lgSvgIds();
+  path.setAttribute('style', `fill:${ids.grad ? `url(#${ids.grad}) ` : ''}#8b6bff;stroke:#4f8cff`);
+  if (ids.glow) path.setAttribute('filter', `url(#${ids.glow})`);
+  path.classList.add('lg-sel');
+}
+
+function lgOnKeyClick(e) {
+  const key = e.target.closest('[data-note]');
+  if (!key) return;
+  const note = Number(key.getAttribute('data-note'));
+  if (!Number.isFinite(note)) return;
+  if (lg.won) return;                    // succès en cours : le clavier se fige
+  const item = lgGameItem();
+  if (!item) return;
+  const expected = lgGameExpected(item);
+  if (!expected.includes(note)) {
+    lgMarkKey(key, 'err');
+    lgTimers.push(setTimeout(() => lgMarkKey(key, 'none'), LG_ERR_MS));
+    return;
+  }
+  if (lgPicked.has(note)) { lgPicked.delete(note); lgMarkKey(key, 'none'); return; }
+  lgPicked.add(note);
+  lgMarkKey(key, 'sel');
+  if (expected.every(n => lgPicked.has(n))) lgGameWin();
+}
+
+function lgGameWin() {
+  lg.won = true;
+  const stage = document.getElementById('lg-game');
+  if (stage) stage.classList.add('is-win');
+  const r = Progress.completeItem('pratique');
+  prToast('✔ Bien joué !' + (r.moduleComplete
+    ? ` · module terminé, +${Progress.XP_EVENTS.lessonDone} XP` : ''));
+  // Le passage à l'exercice suivant attend la fin du glow ; si l'écran est
+  // quitté d'ici là, lgStop() a déjà annulé ce timer.
+  lgTimers.push(setTimeout(() => { if (lg.module === 'pratique') lgRender(); }, LG_WIN_MS));
+}
+
+/* ---------- Écoutes ---------- */
+function lgListenProgression(i, btn) {
+  const it = Lecons.PROGRESSIONS_ITEMS[i];
+  if (!it || typeof PianoAudio === 'undefined') return;
+  const wasPlaying = btn.classList.contains('is-playing');
+  lgStop();                                  // une seule écoute à la fois
+  if (wasPlaying) return;                    // re-clic = arrêt
+  const prog = Pratique.buildProgression(it.presetId, it.keyPc);
+  if (!prog.length) return;
+  // Tout est programmé d'un coup sur l'horloge audio (un accord toutes les
+  // 0,6 s) : la lecture ne dépend d'aucun setInterval, et lgStop() peut
+  // éteindre les voix même avant leur instant de départ.
+  for (let k = 0; k < prog.length; k++) {
+    const voices = PianoAudio.playChord(prog[k].notes,
+      { when: k * LG_CHORD_GAP, duration: LG_CHORD_GAP + 0.3 });
+    if (voices) lgVoices = lgVoices.concat(voices);
+  }
+  if (!lgVoices.length) return;              // sans Web Audio : rien ne s'allume
+  btn.classList.add('is-playing');
+  btn.setAttribute('aria-pressed', 'true');
+  lgTimers.push(setTimeout(lgStop, (prog.length - 1) * LG_CHORD_GAP * 1000 + 900));
+}
+
+function lgListenRythme(i, btn) {
+  const it = Lecons.RYTHMES_ITEMS[i];
+  if (!it || typeof PianoAudio === 'undefined') return;
+  const wasPlaying = btn.classList.contains('is-playing');
+  lgStop();
+  if (wasPlaying) return;
+  const beats = document.getElementById('lg-beats-' + i);
+  const beatMs = 60000 / it.bpm;
+  const lastBeat = LG_RH_BARS * it.beatsPerBar - 1;
+  const metro = PianoAudio.createMetronome({
+    bpm: it.bpm,
+    beatsPerBar: it.beatsPerBar,
+    onBeat: (idx, barBeat) => {
+      if (beats) {
+        beats.querySelectorAll('.lg-beat')
+          .forEach((d, k) => d.classList.toggle('is-on', k === barBeat));
+      }
+      // Arrêt automatique après LG_RH_BARS mesures : une DEMI-pulsation après
+      // le dernier temps, donc avant que l'ordonnanceur (fenêtre d'avance de
+      // 0,12 s) n'ait programmé le clic suivant — aucun clic en trop.
+      if (idx >= lastBeat) lgTimers.push(setTimeout(lgStop, beatMs / 2));
+    },
+  });
+  metro.start();
+  if (!metro.running) { metro.stop(); return; }
+  lgMetro = metro;
+  btn.classList.add('is-playing');
+  btn.setAttribute('aria-pressed', 'true');
+}
+
+/* ---------- Interactions des listes ---------- */
+function lgOnListClick(e) {
+  const btn = e.target.closest('[data-act]');
+  if (!btn) return;
+  const i = Number(btn.dataset.i);
+  if (!Number.isInteger(i)) return;
+  switch (btn.dataset.act) {
+    case 'fait': {
+      const r = Progress.completeItem(lg.module);
+      if (r.moduleComplete) {
+        prToast(`✔ Module terminé · +${Progress.XP_EVENTS.lessonDone} XP`);
+      }
+      lgRender();
+      return;
+    }
+    case 'voir': {
+      const it = Lecons.ACCORDS_ITEMS[i];
+      if (!it) return;
+      dictRoot = Chords.mod12(it.root);
+      dictSuffix = it.suffix;
+      renderChordsPage();
+      showView('view-chords');       // showView → lgStop() : plus rien ne sonne
+      return;
+    }
+    case 'exercer': {
+      const it = Lecons.PROGRESSIONS_ITEMS[i];
+      if (it) openPratiquePreset(it.presetId, it.keyPc);
+      return;
+    }
+    case 'ecouter':
+      if (lg.module === 'progressions') lgListenProgression(i, btn);
+      else if (lg.module === 'rythmes') lgListenRythme(i, btn);
+      return;
+  }
+}
+
+/* ---------- Rendu ---------- */
+function lgRender() {
+  lgStop();                     // un re-render ne laisse jamais un son derrière lui
+  lgPicked.clear();
+  lg.won = false;
+  const mod = Lecons.MODULES.find(m => m.id === lg.module) || null;
+  const root = document.getElementById('view-lecons');
+  if (!mod) root.innerHTML = lgHomeHTML();
+  else if (mod.id === 'accords') root.innerHTML = lgAccordsHTML(mod);
+  else if (mod.id === 'progressions') root.innerHTML = lgProgressionsHTML(mod);
+  else if (mod.id === 'rythmes') root.innerHTML = lgRythmesHTML(mod);
+  else root.innerHTML = lgPratiqueHTML(mod);
+
+  const back = document.getElementById('lg-back');
+  if (back) back.addEventListener('click', () => { lg.module = null; lgRender(); });
+  const cards = root.querySelector('.lg-modules');
+  if (cards) {
+    cards.addEventListener('click', e => {
+      const card = e.target.closest('.lg-card');
+      if (!card) return;
+      lg.module = card.dataset.module;     // valeur inconnue → lgRender rend l'accueil
+      lgRender();
+    });
+  }
+  const list = root.querySelector('.lg-list');
+  if (list) list.addEventListener('click', lgOnListClick);
+  const kbd = document.getElementById('lg-kbd');
+  if (kbd) kbd.addEventListener('click', lgOnKeyClick);
+  const reset = document.getElementById('lg-reset');
+  if (reset) reset.addEventListener('click', lgRender);
+}
+
+// Entrée par l'onglet : on repart toujours de l'accueil des modules.
+function renderLecons() {
+  lg.module = null;
+  lgRender();
+}
+
+/* ---------- Écrans à venir (V2-E) ---------- */
+// Placeholder assumé : l'écran est remplacé par sa propre tâche.
 function soonHTML(icon, titre, sous, tache, note) {
   return `
     <div class="page-head">
@@ -875,12 +1300,6 @@ function soonHTML(icon, titre, sous, tache, note) {
       <p class="soon-title">Bientôt disponible — ${esc(tache)}</p>
       <p class="soon-note">${esc(note)}</p>
     </div>`;
-}
-
-function renderLecons() {
-  document.getElementById('view-lecons').innerHTML = soonHTML('📚', 'Leçons',
-    'Quatre modules pour progresser pas à pas', 'V2-D',
-    'Accords, Progressions, Rythmes et Pratique guidée. En attendant, le dictionnaire d\'accords est accessible depuis l\'accueil.');
 }
 
 function renderProgres() {
@@ -898,6 +1317,7 @@ document.getElementById('nav-progres').addEventListener('click', () => { renderP
 bindAudioDelegation(document.getElementById('view-song'));
 bindAudioDelegation(document.getElementById('view-chords'));
 bindAudioDelegation(document.getElementById('view-pratique'));   // clavier sonore de la Pratique
+bindAudioDelegation(document.getElementById('view-lecons'));     // clavier sonore du jeu guidé
 renderAccueil();
 showView('view-accueil');
 

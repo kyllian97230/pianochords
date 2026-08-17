@@ -126,6 +126,36 @@
     return g;
   }
 
+  /* -----------------------------------------------------------------------
+     applyItemDone(progress, moduleId) — un item de leçon terminé.
+
+     PURE (testée en Node) : elle ne touche ni au stockage ni à l'objet reçu.
+     Elle rend TOUJOURS une progression normalisée, plus de quoi décider de
+     l'affichage et de l'XP :
+       { progress, done, total, moduleComplete, xp }
+     Le compteur ne dépasse jamais son total (rejouer un module déjà terminé
+     ne redonne ni leçon ni XP), et un module inconnu laisse tout intact.
+     ----------------------------------------------------------------------- */
+  function applyItemDone(progress, moduleId) {
+    const g = mergeProgress(progress);        // normalise ET copie : rien n'est muté
+    const known = typeof moduleId === 'string'
+      && Object.prototype.hasOwnProperty.call(g.modules, moduleId);
+    if (!known) return { progress: g, done: 0, total: 0, moduleComplete: false, xp: 0 };
+    const total = g.totals[moduleId];
+    const before = g.modules[moduleId];
+    if (before >= total) {
+      return { progress: g, done: before, total, moduleComplete: false, xp: 0 };
+    }
+    const done = before + 1;
+    g.modules[moduleId] = done;
+    const moduleComplete = done >= total;
+    if (moduleComplete) g.lecons += 1;
+    return {
+      progress: g, done, total, moduleComplete,
+      xp: moduleComplete ? XP_EVENTS.lessonDone : 0,
+    };
+  }
+
   function load() {
     return { profile: mergeProfile(readObject(PROFILE_KEY)), progress: mergeProgress(readObject(PROGRESS_KEY)) };
   }
@@ -153,6 +183,20 @@
     return save(state);
   }
 
+  // Un item de leçon terminé : avance le compteur du module et, si l'item
+  // atteint le total, compte une leçon de plus et crédite XP_EVENTS.lessonDone.
+  // L'XP est ajoutée DANS le même save() que la progression (plutôt qu'en
+  // appelant addXp, qui relirait puis réécrirait le stockage) : une seule
+  // écriture, donc aucun risque d'état à moitié enregistré.
+  function completeItem(moduleId) {
+    const state = load();
+    const r = applyItemDone(state.progress, moduleId);
+    state.progress = r.progress;
+    state.profile.xp += r.xp;
+    save(state);
+    return { done: r.done, total: r.total, moduleComplete: r.moduleComplete };
+  }
+
   // Session de pratique terminée : XP + série de jours + temps cumulé.
   function practiceDone(minutes, todayISO) {
     const state = load();
@@ -167,8 +211,8 @@
   const Progress = {
     XP_EVENTS, PROFILE_KEY, PROGRESS_KEY,
     levelThreshold, levelForXp, dayNumber, updateStreak,
-    defaultProfile, defaultProgress,
-    load, save, addXp, practiceDone,
+    defaultProfile, defaultProgress, applyItemDone,
+    load, save, addXp, completeItem, practiceDone,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = Progress;
   else (typeof window !== 'undefined' ? window : globalThis).Progress = Progress;

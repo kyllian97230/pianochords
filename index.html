@@ -440,6 +440,130 @@
     .pr-beat, .pr-chip, .pr-play { transition: none; }
   }
 
+  /* ===========================================================
+     Leçons — 4 cartes à grande icône lumineuse, listes d'items
+     à coche, et jeu « Jouez cet accord ».
+     =========================================================== */
+  .lg-modules { display: grid; gap: 14px; }
+  .lg-card {
+    display: flex; align-items: center; gap: 14px; width: 100%; text-align: left;
+    background: var(--card); border: 1px solid var(--border); border-radius: var(--r);
+    padding: 16px; min-height: 44px; color: var(--ink);
+    font-family: inherit; font-size: 1em; cursor: pointer; box-shadow: var(--shadow);
+    transition: border-color .15s, box-shadow .15s, transform .15s;
+  }
+  .lg-card:hover {
+    border-color: rgba(124, 92, 255, .45);
+    box-shadow: var(--shadow), var(--glow); transform: translateY(-1px);
+  }
+  /* pastille de la maquette : dégradé violet→bleu et halo bien visible */
+  .lg-icon {
+    flex: none; width: 58px; height: 58px; border-radius: 18px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 1.7em; line-height: 1; background: var(--grad);
+    box-shadow: 0 0 22px rgba(124, 92, 255, .55), inset 0 1px 0 rgba(255, 255, 255, .25);
+  }
+  .lg-card-main { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 0; }
+  .lg-card-title { font-weight: 700; font-size: 1.05em; overflow-wrap: anywhere; }
+  .lg-card-note { color: var(--muted); font-size: 0.9em; }
+  .lg-chev { flex: none; color: var(--accent-ink); font-size: 1.7em; line-height: 1; }
+
+  /* barre de progression n/total (cartes et en-têtes de module) */
+  .lg-track { display: flex; align-items: center; gap: 10px; margin: 0 0 16px; }
+  .lg-card-main .lg-track { margin: 6px 0 0; }
+  .lg-meter {
+    flex: 1; min-width: 50px; height: 8px; border-radius: 999px;
+    background: #1b2145; border: 1px solid var(--border); overflow: hidden;
+  }
+  .lg-meter-fill { display: block; height: 100%; background: var(--grad); box-shadow: var(--glow); }
+  .lg-count { color: var(--muted); font-size: 0.85em; font-weight: 700; white-space: nowrap; }
+  .lg-note { color: var(--muted); font-size: 0.85em; margin: -6px 0 14px; }
+
+  /* listes d'items */
+  .lg-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+  .lg-item {
+    display: flex; align-items: flex-start; gap: 12px;
+    background: var(--card); border: 1px solid var(--border); border-radius: var(--r);
+    padding: 14px 16px; box-shadow: var(--shadow);
+  }
+  .lg-item.is-done { opacity: .6; }
+  .lg-tick {
+    flex: none; width: 26px; height: 26px; margin-top: 2px; border-radius: 50%;
+    border: 2px solid var(--border-strong); background: var(--field);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 0.8em; font-weight: 700; color: #fff;
+  }
+  .lg-tick.is-done { background: var(--grad); border-color: transparent; box-shadow: var(--glow); }
+  .lg-item-main { flex: 1; min-width: 0; }
+  .lg-item-title {
+    margin: 0 0 4px; font-weight: 700; overflow-wrap: anywhere;
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  }
+  .lg-item-note { margin: 0; color: var(--muted); font-size: 0.9em; }
+  .lg-item-chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  .lg-item-actions { display: flex; flex-direction: column; gap: 6px; flex: none; }
+  .lg-listen.is-playing {
+    background: var(--grad); border-color: transparent; color: #fff; font-weight: 700;
+    box-shadow: var(--glow);
+  }
+  .lg-full {
+    background: var(--card); border: 1px solid rgba(124, 92, 255, .45); border-radius: var(--r);
+    padding: 16px; margin-top: 14px; text-align: center;
+    color: var(--accent-ink); font-weight: 700; box-shadow: var(--shadow), var(--glow);
+  }
+
+  /* motif d'accents d'un rythme : le temps fort est le plus gros point */
+  .lg-beats { display: flex; gap: 8px; align-items: center; margin-top: 10px; min-height: 18px; }
+  .lg-beat {
+    width: 10px; height: 10px; flex: none; border-radius: 50%;
+    background: #2a335e; border: 1px solid var(--border-strong);
+    transition: background .1s, box-shadow .1s, transform .1s;
+  }
+  .lg-beat.lg-a1 { width: 13px; height: 13px; }
+  .lg-beat.lg-a2 { width: 17px; height: 17px; }
+  .lg-beat.is-on {
+    background: var(--accent); border-color: var(--accent-2);
+    box-shadow: 0 0 12px rgba(124, 92, 255, .85); transform: scale(1.2);
+  }
+
+  /* jeu « Jouez cet accord » */
+  .lg-game {
+    background: var(--card); border: 1px solid var(--border); border-radius: var(--r);
+    padding: 18px; box-shadow: var(--shadow);
+    display: flex; flex-direction: column; align-items: center; gap: 10px;
+    transition: border-color .3s, box-shadow .3s;
+  }
+  .lg-game.is-win {
+    border-color: rgba(124, 92, 255, .8);
+    box-shadow: 0 0 42px rgba(124, 92, 255, .6), var(--shadow);
+  }
+  .lg-game-label {
+    text-transform: uppercase; letter-spacing: .06em;
+    font-size: 0.72em; color: var(--muted); font-weight: 700;
+  }
+  .lg-game-name {
+    font-size: 2.8em; font-weight: 800; line-height: 1.1; letter-spacing: -1px;
+    background: var(--grad-text); -webkit-background-clip: text; background-clip: text;
+    color: #cbb9ff; -webkit-text-fill-color: transparent;
+  }
+  .lg-game-pos { margin: 0; color: var(--accent-ink); font-size: 0.95em; font-weight: 700; }
+  .lg-game-consigne { margin: 0; text-align: center; max-width: 46ch; font-size: 0.95em; }
+  .lg-kbd { width: 100%; display: flex; justify-content: center; }
+  .lg-hint { margin: 0; color: var(--muted); font-size: 0.85em; text-align: center; }
+  .lg-game-actions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+  .lg-game-step { margin: 0; color: var(--muted); font-size: 0.8em; font-weight: 700; }
+  /* fausse touche : secousse brève, effacée au bout de 300 ms (app.js) */
+  .lg-err { animation: lg-shake .3s ease; }
+  @keyframes lg-shake {
+    0%, 100% { transform: translateX(0); }
+    25% { transform: translateX(-2.5px); }
+    75% { transform: translateX(2.5px); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .lg-card, .lg-beat, .lg-game { transition: none; }
+    .lg-err { animation: none; }
+  }
+
   /* --- Dictionnaire --- */
   .picker-row { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
   .picker .btn.active {
@@ -505,6 +629,15 @@
     .pr-toggle { padding: 10px 14px; font-size: 0.9em; }
     /* la barre d'onglets basse ne doit pas recouvrir le toast */
     .toast { bottom: calc(84px + env(safe-area-inset-bottom, 0px)); max-width: calc(100% - 32px); text-align: center; }
+    /* Leçons : pastille un peu plus petite, actions d'item en pleine largeur
+       sous le texte (3 boutons ≥ 44px ne tiennent pas en colonne sur 375px) */
+    .lg-card { padding: 14px; gap: 12px; }
+    .lg-icon { width: 50px; height: 50px; border-radius: 15px; font-size: 1.5em; }
+    .lg-item { padding: 14px; flex-wrap: wrap; }
+    .lg-item-actions { flex-direction: row; flex: 1 1 100%; flex-wrap: wrap; }
+    .lg-item-actions .btn { flex: 1 1 auto; }
+    .lg-game { padding: 14px; }
+    .lg-game-name { font-size: 2.2em; }
   }
 </style>
 </head>
@@ -534,6 +667,7 @@
 <script src="progress.js"></script>
 <script src="audio.js"></script>
 <script src="pratique.js"></script>
+<script src="lecons.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
