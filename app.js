@@ -2,6 +2,7 @@
 
 /* ---------- État et persistance ---------- */
 const STORAGE_KEY = 'cantiques.songs';
+const LAST_SONG_KEY = 'pianochords.lastSong';
 
 function loadSongs() {
   try {
@@ -17,6 +18,24 @@ function saveSongs() {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(songs));
   } catch (e) {
     alert('Impossible d\'enregistrer (stockage plein ou indisponible). Vos dernières modifications ne sont pas sauvegardées.');
+  }
+}
+
+// Dernier chant ouvert (pour la carte « Reprendre » de l'accueil).
+function loadLastSong() {
+  try {
+    const raw = localStorage.getItem(LAST_SONG_KEY);
+    const o = raw ? JSON.parse(raw) : null;
+    return o && typeof o.id === 'string' && typeof o.titre === 'string' ? o : null;
+  } catch (e) {
+    return null;
+  }
+}
+function saveLastSong(s) {
+  try {
+    localStorage.setItem(LAST_SONG_KEY, JSON.stringify({ id: s.id, titre: s.titre }));
+  } catch (e) {
+    /* la reprise est un confort : on n'alerte pas si le stockage refuse */
   }
 }
 
@@ -72,11 +91,24 @@ function renderBody(corps, delta, useFlats, markInvalid) {
 }
 
 /* ---------- Navigation ---------- */
-const VIEWS = ['view-list', 'view-editor', 'view-song', 'view-chords'];
+// 8 vues pour 5 onglets : les 3 vues « Partitions » (liste, éditeur, chant)
+// et le dictionnaire, rattaché visuellement à l'onglet Leçons.
+const TABS = ['nav-accueil', 'nav-partitions', 'nav-pratique', 'nav-lecons', 'nav-progres'];
+const VIEW_TAB = {
+  'view-accueil': 'nav-accueil',
+  'view-list': 'nav-partitions',
+  'view-editor': 'nav-partitions',
+  'view-song': 'nav-partitions',
+  'view-pratique': 'nav-pratique',
+  'view-chords': 'nav-lecons',
+  'view-lecons': 'nav-lecons',
+  'view-progres': 'nav-progres',
+};
+const VIEWS = Object.keys(VIEW_TAB);
 function showView(id) {
   for (const v of VIEWS) document.getElementById(v).classList.toggle('hidden', v !== id);
-  document.getElementById('nav-partitions').classList.toggle('active', id !== 'view-chords');
-  document.getElementById('nav-accords').classList.toggle('active', id === 'view-chords');
+  const active = VIEW_TAB[id];
+  for (const t of TABS) document.getElementById(t).classList.toggle('active', t === active);
 }
 
 /* ---------- Export / Import ---------- */
@@ -124,6 +156,87 @@ function importSongs(file) {
     }
   };
   reader.readAsText(file);
+}
+
+/* ---------- Accueil ---------- */
+// Illustration décorative : clavier sobre, accord de Do majeur allumé (Do–Mi–Sol).
+// Aucune image externe ; ids de dégradés préfixés « hero- » pour ne jamais
+// entrer en collision avec les SVG de keyboard.js.
+const HERO_ART = (() => {
+  const STEP = 40.5, W_W = 37.5, X0 = 19.5, KY = 38;
+  const LIT = new Set([0, 2, 4]);           // 1re, 3e et 5e touche blanche
+  let keys = '';
+  for (let i = 0; i < 7; i++) {
+    const on = LIT.has(i);
+    keys += `<rect class="wk${on ? ' key-on' : ''}"${on ? ' style="fill:url(#hero-on) #8b6bff"' : ''}` +
+      ` x="${X0 + i * STEP}" y="${KY}" width="${W_W}" height="92" rx="4"/>`;
+  }
+  for (const i of [0, 1, 3, 4, 5]) {
+    keys += `<rect class="bk" x="${18 + (i + 1) * STEP - 12}" y="${KY}" width="24" height="58" rx="3"/>`;
+  }
+  return '<svg class="hero-art" viewBox="0 0 320 150" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">' +
+    '<defs>' +
+    '<radialGradient id="hero-halo"><stop offset="0" stop-color="#7c5cff" stop-opacity=".45"/>' +
+    '<stop offset="1" stop-color="#7c5cff" stop-opacity="0"/></radialGradient>' +
+    '<linearGradient id="hero-on" x1="0" y1="0" x2="0" y2="1">' +
+    '<stop offset="0" stop-color="#8b6bff"/><stop offset="1" stop-color="#4f8cff"/></linearGradient>' +
+    '</defs>' +
+    '<ellipse cx="160" cy="80" rx="158" ry="70" fill="url(#hero-halo)"/>' +
+    '<rect class="kbase" x="10.5" y="26.5" width="299" height="111" rx="14"/>' +
+    '<rect class="krail" x="18" y="33" width="284" height="9" rx="2"/>' +
+    keys + '</svg>';
+})();
+
+function openSong(id) {
+  currentSongId = id;
+  renderSong();
+  showView('view-song');
+}
+
+function renderAccueil() {
+  const profile = Progress.load().profile;
+  const niveau = Progress.levelForXp(profile.xp).level;
+  const last = loadLastSong();
+  const lastSong = last ? getSong(last.id) : null;   // le chant a pu être supprimé
+  document.getElementById('view-accueil').innerHTML = `
+    <div class="profile-strip">
+      <span class="profile-avatar" aria-hidden="true">${esc(profile.avatar)}</span>
+      <span class="profile-name">${esc(profile.prenom)}</span>
+      <span class="badge profile-level">Niveau ${esc(niveau)}</span>
+    </div>
+    <div class="hero">
+      <h1><span class="hero-line">Accompagnement</span><span class="hero-line hero-grad">Piano</span></h1>
+      <p class="subtitle">Apprenez à jouer de magnifiques accompagnements, pas à pas.</p>
+      ${HERO_ART}
+      <div class="hero-cta"><button id="ac-start" class="btn btn-primary">Commencer</button></div>
+    </div>
+    ${lastSong ? `
+    <div class="home-section">
+      <h2>Reprendre</h2>
+      <button id="ac-resume" class="home-card home-card-resume">
+        <span class="home-card-title">▶ ${esc(lastSong.titre)}</span>
+        <span class="home-card-note">Reprendre le dernier chant ouvert</span>
+      </button>
+    </div>` : ''}
+    <div class="home-section">
+      <h2>Raccourcis</h2>
+      <div class="home-grid">
+        <button id="ac-pratique" class="home-card">
+          <span class="home-card-title">🎹 Pratique</span>
+          <span class="home-card-note">Progressions d'accords au métronome</span>
+        </button>
+        <button id="ac-dict" class="home-card">
+          <span class="home-card-title">📖 Dictionnaire d'accords</span>
+          <span class="home-card-note">Voir comment jouer chaque accord</span>
+        </button>
+      </div>
+    </div>`;
+  document.getElementById('ac-start').addEventListener('click', () => { renderList(); showView('view-list'); });
+  if (lastSong) {
+    document.getElementById('ac-resume').addEventListener('click', () => openSong(lastSong.id));
+  }
+  document.getElementById('ac-pratique').addEventListener('click', () => { renderPratique(); showView('view-pratique'); });
+  document.getElementById('ac-dict').addEventListener('click', () => { renderChordsPage(); showView('view-chords'); });
 }
 
 /* ---------- Vues (implémentées dans les tâches suivantes) ---------- */
@@ -299,6 +412,7 @@ function renderEditor() {
       const song = { id: uid(), ...data, tonaliteAffichage: data.tonaliteOrigine };
       songs.push(song);
       currentSongId = song.id;
+      Progress.addXp(Progress.XP_EVENTS.songAdded);   // +10 XP par nouveau chant
     }
     saveSongs();
     renderSong();
@@ -323,6 +437,7 @@ function diagramsHTML(chord, delta, useFlats) {
 function renderSong() {
   const s = getSong(currentSongId);
   if (!s) { renderList(); showView('view-list'); return; }
+  saveLastSong(s);
   const delta = Chords.mod12(s.tonaliteAffichage - s.tonaliteOrigine);
   const signed = delta > 6 ? delta - 12 : delta;
   const useFlats = Chords.keyUsesFlats(s.tonaliteAffichage);
@@ -420,11 +535,47 @@ function renderChordsPage() {
     b.addEventListener('click', () => { dictSuffix = b.dataset.suffix; renderChordsPage(); }));
 }
 
+/* ---------- Écrans à venir (V2-C/D/E) ---------- */
+// Placeholders assumés : chaque écran est remplacé par sa propre tâche.
+function soonHTML(icon, titre, sous, tache, note) {
+  return `
+    <div class="page-head">
+      <h1>${icon} ${esc(titre)}</h1>
+      <p class="subtitle">${esc(sous)}</p>
+    </div>
+    <div class="soon">
+      <span class="soon-icon" aria-hidden="true">${icon}</span>
+      <p class="soon-title">Bientôt disponible — ${esc(tache)}</p>
+      <p class="soon-note">${esc(note)}</p>
+    </div>`;
+}
+
+function renderPratique() {
+  document.getElementById('view-pratique').innerHTML = soonHTML('🎹', 'Pratique',
+    'Jouez des progressions d\'accords au métronome', 'V2-C',
+    'Présélections (I–V–vi–IV…), accords du chant en cours, clavier sonore et métronome réglable.');
+}
+
+function renderLecons() {
+  document.getElementById('view-lecons').innerHTML = soonHTML('📚', 'Leçons',
+    'Quatre modules pour progresser pas à pas', 'V2-D',
+    'Accords, Progressions, Rythmes et Pratique guidée. En attendant, le dictionnaire d\'accords est accessible depuis l\'accueil.');
+}
+
+function renderProgres() {
+  document.getElementById('view-progres').innerHTML = soonHTML('📈', 'Progrès',
+    'Votre profil, votre niveau et vos badges', 'V2-E',
+    'Profil éditable, barre d\'XP, série de jours de pratique, avancement par module et badges.');
+}
+
 /* ---------- Démarrage ---------- */
+document.getElementById('nav-accueil').addEventListener('click', () => { renderAccueil(); showView('view-accueil'); });
 document.getElementById('nav-partitions').addEventListener('click', () => { renderList(); showView('view-list'); });
-document.getElementById('nav-accords').addEventListener('click', () => { renderChordsPage(); showView('view-chords'); });
-renderList();
-showView('view-list');
+document.getElementById('nav-pratique').addEventListener('click', () => { renderPratique(); showView('view-pratique'); });
+document.getElementById('nav-lecons').addEventListener('click', () => { renderLecons(); showView('view-lecons'); });
+document.getElementById('nav-progres').addEventListener('click', () => { renderProgres(); showView('view-progres'); });
+renderAccueil();
+showView('view-accueil');
 
 /* ---------- PWA ---------- */
 if ('serviceWorker' in navigator

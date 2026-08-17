@@ -1,0 +1,175 @@
+'use strict';
+
+(function () {
+  /* Barème d'XP (décisions du design v2). */
+  const XP_EVENTS = { chordListened: 5, songAdded: 10, practiceSession: 20, lessonDone: 30 };
+
+  const PROFILE_KEY = 'pianochords.profile';
+  const PROGRESS_KEY = 'pianochords.progress';
+
+  /* =======================================================================
+     Fonctions PURES (testables en Node) : elles ne touchent JAMAIS au
+     stockage et ne lisent jamais l'horloge — les dates arrivent en
+     paramètres au format 'YYYY-MM-DD'.
+     ======================================================================= */
+
+  function toCount(n) {
+    return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+  }
+
+  // Le niveau n demande 200 × n XP ; le seuil cumulatif pour ATTEINDRE le
+  // niveau n vaut donc 200 × (n−1) × n / 2 = 100 × n × (n−1).
+  // Niveau 1 : 0–199 · niveau 2 : 200–599 · niveau 3 : 600–1199 · …
+  function levelThreshold(level) { return 100 * level * (level - 1); }
+
+  function levelForXp(xp) {
+    const total = toCount(xp);
+    // Racine de 100·n·(n−1) ≤ total, puis correction des arrondis flottants
+    // (indispensable sur les grands nombres, où sqrt peut manquer d'un rang).
+    let level = Math.max(1, Math.floor((1 + Math.sqrt(1 + total / 25)) / 2));
+    while (level > 1 && levelThreshold(level) > total) level--;
+    while (levelThreshold(level + 1) <= total) level++;
+    return { level, intoLevel: total - levelThreshold(level), needed: 200 * level };
+  }
+
+  // Numéro de jour absolu d'une date 'YYYY-MM-DD' (null si illisible).
+  // UTC uniquement : aucun décalage de fuseau ne peut décaler la série.
+  function dayNumber(iso) {
+    if (typeof iso !== 'string') return null;
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+    if (!m) return null;
+    const y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]);
+    const t = Date.UTC(y, mo - 1, d);
+    if (!Number.isFinite(t)) return null;
+    // rejette les dates inexistantes (31 février…) que Date.UTC reporterait
+    const back = new Date(t);
+    if (back.getUTCFullYear() !== y || back.getUTCMonth() !== mo - 1 || back.getUTCDate() !== d) return null;
+    return Math.round(t / 86400000);
+  }
+
+  // Série de jours de pratique : +1 si le jour suit immédiatement le dernier,
+  // inchangée si c'est le même jour, retombe à 1 sinon.
+  function updateStreak(streak, lastDayISO, todayISO) {
+    const cur = toCount(streak);
+    const today = dayNumber(todayISO);
+    if (today === null) return { streak: cur, lastDay: dayNumber(lastDayISO) === null ? null : lastDayISO };
+    const last = dayNumber(lastDayISO);
+    if (last === null) return { streak: 1, lastDay: todayISO };
+    if (last === today) return { streak: cur || 1, lastDay: todayISO };
+    if (today - last === 1) return { streak: cur + 1, lastDay: todayISO };
+    return { streak: 1, lastDay: todayISO };
+  }
+
+  function defaultProfile() {
+    return { prenom: 'Pianiste', avatar: '🎹', xp: 0, streak: 0, lastDay: null };
+  }
+
+  function defaultProgress() {
+    return {
+      modules: { accords: 0, rythmes: 0, progressions: 0, pratique: 0 },
+      totals: { accords: 12, rythmes: 6, progressions: 8, pratique: 10 },
+      lecons: 0, tempsPratiqueMin: 0, badges: [],
+    };
+  }
+
+  /* =======================================================================
+     Persistance — côté navigateur uniquement (localStorage). En Node, ces
+     fonctions rendent simplement les valeurs par défaut.
+     ======================================================================= */
+
+  function hasStore() {
+    return typeof localStorage !== 'undefined' && localStorage !== null;
+  }
+
+  function isPlainObject(o) {
+    return !!o && typeof o === 'object' && !Array.isArray(o);
+  }
+
+  // Lit une clé JSON ; toute corruption (JSON invalide, type inattendu,
+  // stockage indisponible) rend les valeurs par défaut (pattern loadSongs).
+  function readObject(key) {
+    if (!hasStore()) return null;
+    try {
+      const raw = localStorage.getItem(key);
+      const obj = raw ? JSON.parse(raw) : null;
+      return isPlainObject(obj) ? obj : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function mergeProfile(raw) {
+    const p = defaultProfile();
+    if (!isPlainObject(raw)) return p;
+    if (typeof raw.prenom === 'string' && raw.prenom.trim()) p.prenom = raw.prenom;
+    if (typeof raw.avatar === 'string' && raw.avatar.trim()) p.avatar = raw.avatar;
+    p.xp = toCount(raw.xp);
+    p.streak = toCount(raw.streak);
+    p.lastDay = dayNumber(raw.lastDay) === null ? null : raw.lastDay;
+    return p;
+  }
+
+  function mergeProgress(raw) {
+    const g = defaultProgress();
+    if (!isPlainObject(raw)) return g;
+    if (isPlainObject(raw.modules)) {
+      for (const k of Object.keys(g.modules)) g.modules[k] = toCount(raw.modules[k]);
+    }
+    if (isPlainObject(raw.totals)) {
+      for (const k of Object.keys(g.totals)) {
+        if (Number.isFinite(raw.totals[k]) && raw.totals[k] > 0) g.totals[k] = Math.floor(raw.totals[k]);
+      }
+    }
+    g.lecons = toCount(raw.lecons);
+    g.tempsPratiqueMin = toCount(raw.tempsPratiqueMin);
+    if (Array.isArray(raw.badges)) g.badges = raw.badges.filter(b => typeof b === 'string');
+    return g;
+  }
+
+  function load() {
+    return { profile: mergeProfile(readObject(PROFILE_KEY)), progress: mergeProgress(readObject(PROGRESS_KEY)) };
+  }
+
+  function save(state) {
+    const s = {
+      profile: mergeProfile(state && state.profile),
+      progress: mergeProgress(state && state.progress),
+    };
+    if (hasStore()) {
+      try {
+        localStorage.setItem(PROFILE_KEY, JSON.stringify(s.profile));
+        localStorage.setItem(PROGRESS_KEY, JSON.stringify(s.progress));
+      } catch (e) {
+        /* stockage plein ou indisponible : la progression n'est pas critique */
+      }
+    }
+    return s;
+  }
+
+  // Ajoute n XP au profil et rend l'état enregistré.
+  function addXp(n) {
+    const state = load();
+    state.profile.xp += toCount(n);
+    return save(state);
+  }
+
+  // Session de pratique terminée : XP + série de jours + temps cumulé.
+  function practiceDone(minutes, todayISO) {
+    const state = load();
+    state.profile.xp += XP_EVENTS.practiceSession;
+    const st = updateStreak(state.profile.streak, state.profile.lastDay, todayISO);
+    state.profile.streak = st.streak;
+    state.profile.lastDay = st.lastDay;
+    state.progress.tempsPratiqueMin += toCount(minutes);
+    return save(state);
+  }
+
+  const Progress = {
+    XP_EVENTS, PROFILE_KEY, PROGRESS_KEY,
+    levelThreshold, levelForXp, dayNumber, updateStreak,
+    defaultProfile, defaultProgress,
+    load, save, addXp, practiceDone,
+  };
+  if (typeof module !== 'undefined' && module.exports) module.exports = Progress;
+  else (typeof window !== 'undefined' ? window : globalThis).Progress = Progress;
+})();

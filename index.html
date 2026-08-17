@@ -266,6 +266,61 @@
   .hbadge text { fill: #fff; font-weight: 700; font-size: 10px; }
   .hand-caption { font-size: 10px; fill: #8b93b8; }
 
+  /* --- Accueil --- */
+  .hero { text-align: center; padding: 10px 0 4px; }
+  .hero h1 {
+    margin: 0 0 10px; font-size: 2.5em; font-weight: 800; letter-spacing: -1px;
+  }
+  .hero-line { display: block; }
+  .hero-grad {
+    background: var(--grad-text);
+    -webkit-background-clip: text; background-clip: text;
+    color: #cbb9ff; -webkit-text-fill-color: transparent;
+  }
+  .hero .subtitle { max-width: 32ch; margin: 0 auto 16px; }
+  /* illustration décorative : clavier sobre, 3 touches allumées (Do–Mi–Sol) */
+  .hero-art {
+    display: block; width: 100%; max-width: 340px; height: auto; margin: 0 auto 22px;
+    filter: drop-shadow(0 10px 22px rgba(124, 92, 255, .25));
+  }
+  .hero-cta { display: flex; justify-content: center; margin-bottom: 26px; }
+  .hero-cta .btn-primary { font-size: 1.05em; padding: 14px 34px; }
+
+  .home-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; }
+  /* cartes-boutons : même surface que .card, mais cliquables en entier */
+  .home-card {
+    display: flex; flex-direction: column; gap: 4px; text-align: left; width: 100%;
+    background: var(--card); border: 1px solid var(--border); border-radius: var(--r);
+    padding: 16px 18px; min-height: 44px; color: var(--ink);
+    font-family: inherit; font-size: 1em; cursor: pointer; box-shadow: var(--shadow);
+    transition: border-color .15s, box-shadow .15s;
+  }
+  .home-card:hover { border-color: rgba(124, 92, 255, .45); box-shadow: var(--shadow), var(--glow); }
+  .home-card-title { font-weight: 700; }
+  .home-card-note { color: var(--muted); font-size: 0.9em; }
+  .home-card-resume { border-color: rgba(124, 92, 255, .45); }
+  .home-section { margin-top: 22px; }
+  .home-section h2 { font-size: 1.05em; margin: 0 0 10px; color: var(--muted); font-weight: 600; }
+
+  /* bandeau de profil (avatar, prénom, niveau) */
+  .profile-strip {
+    display: flex; align-items: center; gap: 10px; margin: 0 0 18px;
+    background: var(--card); border: 1px solid var(--border); border-radius: 999px;
+    padding: 8px 16px; box-shadow: var(--shadow);
+  }
+  .profile-avatar { font-size: 1.5em; line-height: 1.1; }
+  .profile-name { font-weight: 700; overflow-wrap: anywhere; }
+  .profile-level { margin-left: auto; }
+
+  /* --- Écrans à venir (V2-C/D/E) --- */
+  .soon {
+    background: var(--card); border: 1px dashed var(--border-strong); border-radius: var(--r);
+    padding: 30px 20px; text-align: center; box-shadow: var(--shadow);
+  }
+  .soon-icon { display: block; font-size: 2.2em; line-height: 1; margin-bottom: 10px; }
+  .soon-title { margin: 0 0 6px; font-weight: 700; color: var(--accent-ink); }
+  .soon-note { margin: 0; color: var(--muted); font-size: 0.9em; }
+
   /* --- Dictionnaire --- */
   .picker-row { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
   .picker .btn.active {
@@ -288,25 +343,29 @@
     /* le header ne garde que le logo : les onglets descendent en bas d'écran */
     .topbar nav {
       position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
-      gap: 8px; padding: 8px 12px calc(8px + env(safe-area-inset-bottom, 0px));
+      gap: 4px; padding: 6px 6px calc(6px + env(safe-area-inset-bottom, 0px));
       background: rgba(13, 17, 40, .96);
       -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
       border-top: 1px solid var(--border);
       box-shadow: 0 -8px 24px rgba(3, 6, 20, .55);
     }
+    /* 5 onglets : ~69px chacun sur 375px — libellé 11px, aucun rognage */
     .tab {
-      flex: 1 1 0; min-height: 56px; padding: 8px 4px; overflow: hidden;
-      text-align: center; font-size: 0.75em; font-weight: 600; line-height: 1.15;
-      border-radius: 14px;
+      flex: 1 1 0; min-width: 0; min-height: 56px; padding: 6px 2px; overflow: hidden;
+      text-align: center; font-size: 11px; font-weight: 600; line-height: 1.2;
+      letter-spacing: -.2px; border-radius: 14px;
       /* icône au-dessus du libellé sans toucher au HTML : l'espace devient
          plus large que la ligne, ce qui force le retour avant le mot */
       word-spacing: 100vw;
     }
-    .tab::first-line { font-size: 1.6rem; }
+    .tab::first-line { font-size: 1.4rem; }
     /* la barre basse ne doit rien masquer */
     main { padding: 16px 14px calc(96px + env(safe-area-inset-bottom, 0px)); }
     .page-head h1 { font-size: 1.45em; }
     .song-head h1 { font-size: 1.35em; }
+    .hero h1 { font-size: 2.1em; }
+    .hero-art { max-width: 300px; margin-bottom: 18px; }
+    .home-grid { grid-template-columns: 1fr; gap: 12px; }
     .cards { grid-template-columns: 1fr; gap: 12px; }
     .card { padding: 16px; }
     .btn-small { min-height: 44px; padding: 8px 14px; font-size: 0.9em; }
@@ -323,18 +382,26 @@
 <header class="topbar">
   <div class="brand">🎹 PianoChords</div>
   <nav>
-    <button id="nav-partitions" class="tab active">🎵 Partitions</button>
-    <button id="nav-accords" class="tab">🎹 Accords</button>
+    <button id="nav-accueil" class="tab active">🏠 Accueil</button>
+    <button id="nav-partitions" class="tab">🎵 Partitions</button>
+    <button id="nav-pratique" class="tab">🎹 Pratique</button>
+    <button id="nav-lecons" class="tab">📚 Leçons</button>
+    <button id="nav-progres" class="tab">📈 Progrès</button>
   </nav>
 </header>
 <main>
-  <section id="view-list" class="view"></section>
+  <section id="view-accueil" class="view"></section>
+  <section id="view-list" class="view hidden"></section>
   <section id="view-editor" class="view hidden"></section>
   <section id="view-song" class="view hidden"></section>
   <section id="view-chords" class="view hidden"></section>
+  <section id="view-pratique" class="view hidden"></section>
+  <section id="view-lecons" class="view hidden"></section>
+  <section id="view-progres" class="view hidden"></section>
 </main>
 <script src="chords.js"></script>
 <script src="keyboard.js"></script>
+<script src="progress.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
