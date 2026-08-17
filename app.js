@@ -426,12 +426,52 @@ function diagramsHTML(chord, delta, useFlats) {
   if (!positions) return `<h2 class="diag-name">${esc(name)}</h2><p class="empty">Diagramme non disponible pour cet accord.</p>`;
   // Rappel de la règle des renversements : ce qui les définit, c'est la note À LA BASSE.
   const HINTS = ['fondamentale à la basse', 'tierce à la basse', 'quinte à la basse', 'septième à la basse'];
-  return `<h2 class="diag-name">${esc(name)}</h2>` + positions.map((p, i) => `
+  return `<h2 class="diag-name">${esc(name)}</h2>` + positions.map((p, i) => {
+    // Les notes voyagent en JSON dans l'attribut : la délégation de clic les
+    // relit sans dépendre de l'ordre de rendu des positions.
+    const notes = esc(JSON.stringify(p.notes));
+    return `
     <div class="position">
       <h4>${esc(p.label)}${HINTS[i] ? ` <span class="pos-hint">· ${HINTS[i]}</span>` : ''}</h4>
       <div class="position-body">${Keyboard.render(p.notes, p.fingering, useFlats, Chords.noteName)}${Keyboard.hand(p.fingering)}</div>
-      <p class="notes-caption">${p.notes.map(n => Chords.noteName(n, useFlats)).join(' - ')}</p>
-    </div>`).join('');
+      <div class="position-foot">
+        <p class="notes-caption">${p.notes.map(n => Chords.noteName(n, useFlats)).join(' - ')}</p>
+        <span class="position-play">
+          <button class="btn btn-small play-chord" data-notes="${notes}" data-mode="bloc" title="Jouer l'accord">▶ Écouter</button>
+          <button class="btn btn-small play-chord" data-notes="${notes}" data-mode="arpege" title="Jouer note à note">♪ Arpège</button>
+        </span>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+/* ---------- Écoute des diagrammes ---------- */
+// Délégation posée UNE FOIS sur les sections persistantes (#view-song,
+// #view-chords) : les panneaux de diagrammes sont réécrits à chaque rendu,
+// l'écouteur, lui, survit.
+//   · « ▶ Écouter » / « ♪ Arpège » → accord entier (+5 XP par écoute) ;
+//   · clic sur une touche [data-note] → la note seule, comme un pianiste qui
+//     essaie le clavier (sans XP : ce n'est pas une écoute d'accord).
+function playChordFromButton(btn) {
+  let notes = null;
+  try { notes = JSON.parse(btn.dataset.notes); } catch (e) { return; }
+  if (!Array.isArray(notes) || !notes.length) return;
+  PianoAudio.playChord(notes, { mode: btn.dataset.mode === 'arpege' ? 'arpege' : 'bloc' });
+  Progress.addXp(Progress.XP_EVENTS.chordListened);
+}
+
+function bindAudioDelegation(root) {
+  if (!root || root.dataset.audioBound === '1') return;
+  root.dataset.audioBound = '1';
+  root.addEventListener('click', e => {
+    if (typeof PianoAudio === 'undefined') return;   // audio.js absent : rien ne casse
+    const btn = e.target.closest('.play-chord');
+    if (btn) { playChordFromButton(btn); return; }
+    const key = e.target.closest('[data-note]');
+    if (!key) return;
+    const note = Number(key.getAttribute('data-note'));
+    if (Number.isFinite(note)) PianoAudio.playNote(note);
+  });
 }
 
 function renderSong() {
@@ -574,6 +614,8 @@ document.getElementById('nav-partitions').addEventListener('click', () => { rend
 document.getElementById('nav-pratique').addEventListener('click', () => { renderPratique(); showView('view-pratique'); });
 document.getElementById('nav-lecons').addEventListener('click', () => { renderLecons(); showView('view-lecons'); });
 document.getElementById('nav-progres').addEventListener('click', () => { renderProgres(); showView('view-progres'); });
+bindAudioDelegation(document.getElementById('view-song'));
+bindAudioDelegation(document.getElementById('view-chords'));
 renderAccueil();
 showView('view-accueil');
 

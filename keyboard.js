@@ -91,7 +91,7 @@
         const x = PAD + (o * 7 + w) * STEP + GAP / 2;
         const isOn = on.has(note);
         const cx = N(x + WK_W / 2);
-        whites += `<path class="wk${isOn ? ' key-on' : ''}" style="fill:url(#${id}-${isOn ? 'on' : 'wg'}) ${isOn ? '#8b6bff' : '#f4f5fb'}"${isOn ? ` filter="url(#${id}-glow)"` : ''} d="${keyPath(x, KY, WK_W, WK_H, 2.5, 8)}"/>`;
+        whites += `<path class="wk${isOn ? ' key-on' : ''}" data-note="${note}" style="fill:url(#${id}-${isOn ? 'on' : 'wg'}) ${isOn ? '#8b6bff' : '#f4f5fb'}"${isOn ? ` filter="url(#${id}-glow)"` : ''} d="${keyPath(x, KY, WK_W, WK_H, 2.5, 8)}"/>`;
         if (isOn) {
           overlays += `<rect class="kpill" x="${N(cx - 16.5)}" y="139" width="33" height="17" rx="8.5"/>`;
           overlays += `<text class="klabel" x="${cx}" y="152" text-anchor="middle">${noteNameFn(note % 12, useFlats)}</text>`;
@@ -110,7 +110,7 @@
         const bx = PAD + (o * 7 + wIdx + 1) * STEP; // frontière entre les deux blanches
         const x = bx - BK_W / 2;
         const isOn = on.has(note);
-        blacks += `<path class="bk${isOn ? ' key-on' : ''}"${isOn ? ` style="fill:url(#${id}-on) #8b6bff" filter="url(#${id}-glow)"` : ''} d="${keyPath(x, KY, BK_W, BK_H, 2, 5)}"/>`;
+        blacks += `<path class="bk${isOn ? ' key-on' : ''}" data-note="${note}"${isOn ? ` style="fill:url(#${id}-on) #8b6bff" filter="url(#${id}-glow)"` : ''} d="${keyPath(x, KY, BK_W, BK_H, 2, 5)}"/>`;
         if (isOn) {
           const name = noteNameFn(note % 12, useFlats);
           // pastille adaptative : jamais de rognage des noms longs (Sol#, Solb)

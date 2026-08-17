@@ -222,7 +222,11 @@
   .position { margin-bottom: 18px; }
   .position h4 { margin: 0 0 6px; text-transform: uppercase; font-size: 0.75em; color: var(--muted); letter-spacing: 0.05em; }
   .pos-hint { text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--accent-ink); }
-  .notes-caption { color: var(--muted); font-size: 0.9em; margin: 4px 0 0; }
+  /* pied de position : nom des notes à gauche, écoute à droite. La rangée
+     s'enroule sur mobile — le clavier au-dessus n'est jamais décalé. */
+  .position-foot { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 4px; }
+  .position-play { display: flex; gap: 6px; margin-left: auto; }
+  .notes-caption { color: var(--muted); font-size: 0.9em; margin: 0; }
   .kbd { width: 100%; height: auto; display: block; } /* max-width posé inline par keyboard.js (cap par octave) */
   .kbd text { font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; }
   /* socle du composant : plateau bleu nuit, coins arrondis, liseré fin */
@@ -233,7 +237,9 @@
   .krail { fill: #2b2350; }
   /* repère d'octave : fin trait violet sur la barre, dans l'interstice Si/Do */
   .ksep  { fill: var(--accent); }
-  /* touches : contours nets et fins, coins inférieurs arrondis marqués */
+  /* touches : contours nets et fins, coins inférieurs arrondis marqués.
+     Elles sont sonores (délégation sur [data-note]) : le curseur le dit. */
+  .kbd .wk, .kbd .bk { cursor: pointer; }
   .wk { fill: #f4f5fb; stroke: #c8cde4; stroke-width: 1; }
   .wk.key-on { fill: #8b6bff; stroke: #4f8cff; }
   .bk { fill: #0d1021; stroke: #2a335e; stroke-width: 1; }
@@ -402,6 +408,7 @@
 <script src="chords.js"></script>
 <script src="keyboard.js"></script>
 <script src="progress.js"></script>
+<script src="audio.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
