@@ -1749,6 +1749,28 @@ function renderProgres() {
   pgRender();
 }
 
+/* ---------- Recueil de démarrage ---------- */
+// Premier lancement sur un appareil (aucune clé enregistrée) : on charge les
+// cantiques du domaine public fournis avec l'app. Si l'utilisateur vide sa
+// liste lui-même, la clé existe (tableau vide) et on ne le contredit pas.
+(function seedFirstLaunch() {
+  let jamaisInitialise = false;
+  try { jamaisInitialise = localStorage.getItem(STORAGE_KEY) === null; } catch (e) { return; }
+  if (!jamaisInitialise) return;
+  fetch('recueil-demarrage.json')
+    .then(r => (r.ok ? r.json() : null))
+    .then(data => {
+      if (!data || !Array.isArray(data.songs) || songs.length) return;
+      songs = data.songs;
+      saveSongs();
+      const listeVisible = !document.getElementById('view-list').classList.contains('hidden');
+      const accueilVisible = !document.getElementById('view-accueil').classList.contains('hidden');
+      if (listeVisible) renderList();
+      else if (accueilVisible) renderAccueil();
+    })
+    .catch(() => { /* hors-ligne ou file:// : l'app démarre simplement vide */ });
+})();
+
 /* ---------- Démarrage ---------- */
 document.getElementById('nav-accueil').addEventListener('click', () => { renderAccueil(); showView('view-accueil'); });
 document.getElementById('nav-partitions').addEventListener('click', () => { renderList(); showView('view-list'); });
