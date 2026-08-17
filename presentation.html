@@ -37,7 +37,8 @@
   .devices button:focus-visible { outline: 2px solid #6ea8ff; outline-offset: 2px; }
 
   .stage { display: flex; justify-content: center; align-items: flex-start; min-height: 300px; }
-  .scaler { transform-origin: top center; }
+  /* Mise à l'échelle par `zoom` (pas transform:scale) : le texte des iframes est
+     re-composé à la bonne taille — pas d'espaces parasites dans les mots sous Windows. */
   .device { display: none; }
   .device.on { display: block; }
 
@@ -94,7 +95,7 @@
   </header>
 
   <div class="devices" role="tablist" aria-label="Choisir un appareil">
-    <button class="active" data-dev="phone">📱 Mobile</button>
+    <button class="active" data-dev="phone">Mobile</button>
     <button data-dev="tablet">Tablette</button>
     <button data-dev="desktop">Ordinateur</button>
   </div>
@@ -146,18 +147,20 @@
     if (!loaded[dev]) { document.getElementById('if-' + dev).srcdoc = APP_SRC; loaded[dev] = true; }
     fit();
   }
+  const BASE = { phone: [403, 856], tablet: [814, 1092], desktop: [1282, 843] };
   function fit() {
     const stageW = Math.min(document.querySelector('.wrap').clientWidth, 1060);
-    const maxH = Math.max(420, window.innerHeight * 0.78);
+    const maxH = Math.max(420, window.innerHeight * 0.82);
     for (const d of DEVICES) {
-      const el = document.getElementById('dev-' + d);
-      if (!el.classList.contains('on')) continue;
-      const w = el.offsetWidth || 1, h = el.offsetHeight || 1;
-      const s = Math.min(1, stageW / w, maxH / h);
       const sc = document.getElementById('scaler-' + d);
-      sc.style.transform = `scale(${s})`;
-      sc.style.height = (h * s) + 'px';
-      sc.style.width = (w * s) + 'px';
+      const el = document.getElementById('dev-' + d);
+      if (!el.classList.contains('on')) {
+        // les cadres inactifs ne doivent laisser aucune boîte fantôme dans la scène
+        sc.style.zoom = '';
+        continue;
+      }
+      const [w, h] = BASE[d];
+      sc.style.zoom = String(Math.min(1, stageW / w, maxH / h));
     }
   }
   document.querySelector('.devices').addEventListener('click', e => {
