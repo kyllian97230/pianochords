@@ -36,18 +36,38 @@
       `<linearGradient id="${id}-wg" x1="0" y1="0" x2="0" y2="1">` +
       '<stop offset="0" stop-color="#f4f5fb"/><stop offset="1" stop-color="#dfe2f0"/>' +
       '</linearGradient>' +
+      // touche allumée : bleu dominant (maquette), du ciel vers l'indigo
       `<linearGradient id="${id}-on" x1="0" y1="0" x2="0" y2="1">` +
-      '<stop offset="0" stop-color="#8b6bff"/><stop offset="1" stop-color="#4f8cff"/>' +
+      '<stop offset="0" stop-color="#7fb0ff"/><stop offset="1" stop-color="#6a5bff"/>' +
       '</linearGradient>' +
       `<linearGradient id="${id}-rail" x1="0" y1="0" x2="0" y2="1">` +
-      '<stop offset="0" stop-color="#2b2350"/><stop offset="1" stop-color="#171132"/>' +
+      '<stop offset="0" stop-color="#26336b"/><stop offset="1" stop-color="#121a3e"/>' +
+      '</linearGradient>' +
+      // corps des noires : noir bleuté glossy (haut sombre, bas bleu nuit)
+      `<linearGradient id="${id}-bg" x1="0" y1="0" x2="0" y2="1">` +
+      '<stop offset="0" stop-color="#05070f"/><stop offset="1" stop-color="#1c2340"/>' +
+      '</linearGradient>' +
+      // reflet spéculaire des blanches (blanc 22 % fondu vers le bas)
+      `<linearGradient id="${id}-shine" x1="0" y1="0" x2="0" y2="1">` +
+      '<stop offset="0" stop-color="#ffffff" stop-opacity="0.22"/>' +
+      '<stop offset="1" stop-color="#ffffff" stop-opacity="0"/>' +
+      '</linearGradient>' +
+      // reflet fin en haut des noires (blanc 28 % fondu)
+      `<linearGradient id="${id}-shb" x1="0" y1="0" x2="0" y2="1">` +
+      '<stop offset="0" stop-color="#ffffff" stop-opacity="0.28"/>' +
+      '<stop offset="1" stop-color="#ffffff" stop-opacity="0"/>' +
+      '</linearGradient>' +
+      // faisceau montant des touches allumées (opaque en bas, éteint en haut)
+      `<linearGradient id="${id}-beam" x1="0" y1="0" x2="0" y2="1">` +
+      '<stop offset="0" stop-color="#ffffff" stop-opacity="0"/>' +
+      '<stop offset="1" stop-color="#ffffff" stop-opacity="0.35"/>' +
       '</linearGradient>' +
       `<filter id="${id}-ks" x="-20%" y="-10%" width="140%" height="130%">` +
       '<feDropShadow dx="0" dy="1.5" stdDeviation="1.5" flood-color="#05071a" flood-opacity="0.55"/>' +
       '</filter>' +
-      // halo violet des touches allumées (sobre : un seul flou, sans décalage)
-      `<filter id="${id}-glow" x="-45%" y="-30%" width="190%" height="170%">` +
-      '<feDropShadow dx="0" dy="0" stdDeviation="4" flood-color="#7c5cff" flood-opacity="0.75"/>' +
+      // bloom bleu des touches allumées (maquette : halo large et franc)
+      `<filter id="${id}-glow" x="-60%" y="-40%" width="220%" height="190%">` +
+      '<feDropShadow dx="0" dy="0" stdDeviation="5" flood-color="#4f7dff" flood-opacity="0.8"/>' +
       '</filter>' +
       '</defs>';
   }
@@ -76,9 +96,11 @@
     const finger = new Map();
     if (fingering) notes.forEach((n, i) => finger.set(n, fingering[i]));
 
-    // Décor : plateau, barre sombre, repères d'octave (dans l'interstice Si/Do)
+    // Décor : plateau bleu nuit, barre sombre à liseré lumineux, repères
+    // d'octave (dans l'interstice Si/Do)
     let base = `<rect class="kbase" x="0.5" y="0.5" width="${W - 1}" height="${H - 1}" rx="12"/>`;
-    base += `<rect class="krail" style="fill:url(#${id}-rail) #2b2350" x="${PAD}" y="${RAIL_Y}" width="${W - PAD * 2}" height="${RAIL_H}" rx="2"/>`;
+    base += `<rect class="ktopline" x="${PAD}" y="${N(RAIL_Y - 1.6)}" width="${W - PAD * 2}" height="1.2" rx="0.6"/>`;
+    base += `<rect class="krail" style="fill:url(#${id}-rail) #26336b" x="${PAD}" y="${RAIL_Y}" width="${W - PAD * 2}" height="${RAIL_H}" rx="2"/>`;
     for (let o = 1; o < octaves; o++) {
       const bx = PAD + o * 7 * STEP;
       base += `<rect class="ksep" x="${N(bx - 1)}" y="${RAIL_Y}" width="2" height="${RAIL_H}" rx="1"/>`;
@@ -91,27 +113,36 @@
         const x = PAD + (o * 7 + w) * STEP + GAP / 2;
         const isOn = on.has(note);
         const cx = N(x + WK_W / 2);
-        whites += `<path class="wk${isOn ? ' key-on' : ''}" data-note="${note}" style="fill:url(#${id}-${isOn ? 'on' : 'wg'}) ${isOn ? '#8b6bff' : '#f4f5fb'}"${isOn ? ` filter="url(#${id}-glow)"` : ''} d="${keyPath(x, KY, WK_W, WK_H, 2.5, 8)}"/>`;
+        whites += `<path class="wk${isOn ? ' key-on' : ''}" data-note="${note}" style="fill:url(#${id}-${isOn ? 'on' : 'wg'}) ${isOn ? '#7fb0ff' : '#f4f5fb'}"${isOn ? ` filter="url(#${id}-glow)"` : ''} d="${keyPath(x, KY, WK_W, WK_H, 2.5, 8)}"/>`;
+        // reflet spéculaire (maquette) : bande fine en haut de CHAQUE blanche
+        whites += `<rect class="kshine" x="${N(x + WK_W * 0.12)}" y="${KY + 2}" width="${N(WK_W * 0.3)}" height="${N(WK_H * 0.55)}" rx="2" style="fill:url(#${id}-shine) rgba(255,255,255,.1)"/>`;
         if (isOn) {
-          overlays += `<rect class="kpill" x="${N(cx - 16.5)}" y="139" width="33" height="17" rx="8.5"/>`;
-          overlays += `<text class="klabel" x="${cx}" y="152" text-anchor="middle">${noteNameFn(note % 12, useFlats)}</text>`;
+          // faisceau de lumière montant, sous la pastille du nom
+          overlays += `<rect class="kbeam" x="${N(cx - 4)}" y="${KY + 2}" width="8" height="110" rx="4" style="fill:url(#${id}-beam) rgba(255,255,255,.18)"/>`;
+          overlays += `<rect class="kpill" x="${N(cx - 16.5)}" y="131" width="33" height="17" rx="8.5"/>`;
+          overlays += `<text class="klabel" x="${cx}" y="144" text-anchor="middle">${noteNameFn(note % 12, useFlats)}</text>`;
           if (finger.get(note) != null) {
             const fn = finger.get(note);
-            overlays += `<circle class="kdot kf-${fn}" cx="${cx}" cy="125" r="8"/>`;
-            overlays += `<text class="kfinger" x="${cx}" y="129" text-anchor="middle">${fn}</text>`;
+            overlays += `<circle class="kdot kf-${fn}" cx="${cx}" cy="120" r="8"/>`;
+            overlays += `<text class="kfinger" x="${cx}" y="124" text-anchor="middle">${fn}</text>`;
           }
         } else if (note % 12 === 0) {
           // point-repère discret sur chaque Do éteint (ancrage visuel du débutant)
-          overlays += `<circle class="kmark" cx="${cx}" cy="${N(KY + WK_H - 14)}" r="3"/>`;
+          overlays += `<circle class="kmark" cx="${cx}" cy="${N(KY + WK_H - 20)}" r="3"/>`;
         }
+        // nom français en tout petit au bas de CHAQUE blanche (maquette Pratique)
+        overlays += `<text class="kname" x="${cx}" y="160" text-anchor="middle"${isOn ? ' style="fill:#fff"' : ''}>${noteNameFn(note % 12, useFlats)}</text>`;
       }
       for (const [wIdx, pc] of BLACK_AFTER_WHITE) {
         const note = o * 12 + pc;
         const bx = PAD + (o * 7 + wIdx + 1) * STEP; // frontière entre les deux blanches
         const x = bx - BK_W / 2;
         const isOn = on.has(note);
-        blacks += `<path class="bk${isOn ? ' key-on' : ''}" data-note="${note}"${isOn ? ` style="fill:url(#${id}-on) #8b6bff" filter="url(#${id}-glow)"` : ''} d="${keyPath(x, KY, BK_W, BK_H, 2, 5)}"/>`;
+        blacks += `<path class="bk${isOn ? ' key-on' : ''}" data-note="${note}" style="fill:url(#${id}-${isOn ? 'on' : 'bg'}) ${isOn ? '#7fb0ff' : '#0d1021'}"${isOn ? ` filter="url(#${id}-glow)"` : ''} d="${keyPath(x, KY, BK_W, BK_H, 2, 5)}"/>`;
+        // reflet fin en haut de chaque noire (verre glossy de la maquette)
+        blacks += `<rect class="kshine-b" x="${N(bx - BK_W * 0.3)}" y="${KY + 2.5}" width="${N(BK_W * 0.6)}" height="12" rx="2" style="fill:url(#${id}-shb) rgba(255,255,255,.12)"/>`;
         if (isOn) {
+          overlays += `<rect class="kbeam" x="${N(bx - 3)}" y="${KY + 2}" width="6" height="54" rx="3" style="fill:url(#${id}-beam) rgba(255,255,255,.18)"/>`;
           const name = noteNameFn(note % 12, useFlats);
           // pastille adaptative : jamais de rognage des noms longs (Sol#, Solb)
           const pw = Math.max(24, N(name.length * 6.2 + 7));

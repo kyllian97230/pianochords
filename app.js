@@ -165,32 +165,72 @@ function importSongs(file) {
 }
 
 /* ---------- Accueil ---------- */
-// Illustration décorative : clavier sobre, accord de Do majeur allumé (Do–Mi–Sol).
-// Aucune image externe ; ids de dégradés préfixés « hero- » pour ne jamais
-// entrer en collision avec les SVG de keyboard.js.
-const HERO_ART = (() => {
-  const STEP = 40.5, W_W = 37.5, X0 = 19.5, KY = 38;
-  const LIT = new Set([0, 2, 4]);           // 1re, 3e et 5e touche blanche
-  let keys = '';
-  for (let i = 0; i < 7; i++) {
-    const on = LIT.has(i);
-    keys += `<rect class="wk${on ? ' key-on' : ''}"${on ? ' style="fill:url(#hero-on) #8b6bff"' : ''}` +
-      ` x="${X0 + i * STEP}" y="${KY}" width="${W_W}" height="92" rx="4"/>`;
+// Illustration du splash (maquette) : nuage de notes en traits lumineux,
+// colonnes d'égaliseur bleues et clavier en perspective aux touches allumées.
+// Aucune image externe ; ids stables préfixés « sp- » (un seul splash à la
+// fois, retiré du DOM à l'entrée dans l'app) — jamais de collision avec les
+// ids uniques de keyboard.js.
+const SPLASH_ART = (() => {
+  // clavier en perspective : 8 blanches dans un groupe incliné (skewX)
+  const KW = 32, STEP = 35, KH = 82;
+  const LIT = { 2: 'lit1', 4: 'lit2', 6: 'lit3' };   // cyan, bleu, violet
+  let keys = '', shines = '', blacks = '';
+  for (let i = 0; i < 8; i++) {
+    const x = i * STEP, lit = LIT[i];
+    keys += `<rect x="${x}" y="0" width="${KW}" height="${KH}" rx="3.5" fill="url(#sp-${lit || 'ivory'})"${lit ? ' filter="url(#sp-bloom)"' : ''}/>`;
+    // reflet spéculaire : bande blanche fine, inclinée par le skew du groupe
+    shines += `<rect x="${x + 3.5}" y="4" width="7" height="46" rx="3.5" fill="#fff" opacity="${lit ? '.32' : '.25'}"/>`;
   }
   for (const i of [0, 1, 3, 4, 5]) {
-    keys += `<rect class="bk" x="${18 + (i + 1) * STEP - 12}" y="${KY}" width="24" height="58" rx="3"/>`;
+    const bx = (i + 1) * STEP - 11;
+    blacks += `<rect x="${bx}" y="0" width="22" height="48" rx="3" fill="url(#sp-blk)"/>`;
+    blacks += `<rect x="${bx + 4}" y="2.5" width="14" height="4.5" rx="2.2" fill="#fff" opacity=".3"/>`;
   }
-  return '<svg class="hero-art" viewBox="0 0 320 150" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">' +
+  const note = (x, y, s) => `<g transform="translate(${x} ${y}) scale(${s})">` +
+    '<path d="M4.5 -2V-26q7 3 9 10"/>' +
+    '<ellipse cx="0" cy="0" rx="5.5" ry="4" fill="url(#sp-stroke)" stroke="none" transform="rotate(-16)"/></g>';
+  return '<svg class="sp-art" viewBox="0 0 340 260" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">' +
     '<defs>' +
-    '<radialGradient id="hero-halo"><stop offset="0" stop-color="#7c5cff" stop-opacity=".45"/>' +
-    '<stop offset="1" stop-color="#7c5cff" stop-opacity="0"/></radialGradient>' +
-    '<linearGradient id="hero-on" x1="0" y1="0" x2="0" y2="1">' +
-    '<stop offset="0" stop-color="#8b6bff"/><stop offset="1" stop-color="#4f8cff"/></linearGradient>' +
+    '<linearGradient id="sp-stroke" x1="0" y1="0" x2="1" y2="1">' +
+    '<stop offset="0" stop-color="#5ea2ff"/><stop offset="1" stop-color="#8a63ff"/></linearGradient>' +
+    '<linearGradient id="sp-bar" x1="0" y1="1" x2="0" y2="0">' +
+    '<stop offset="0" stop-color="#3d7bff" stop-opacity=".8"/><stop offset="1" stop-color="#3d7bff" stop-opacity="0"/></linearGradient>' +
+    '<linearGradient id="sp-ivory" x1="0" y1="0" x2="0" y2="1">' +
+    '<stop offset="0" stop-color="#fdfdff"/><stop offset="1" stop-color="#c9d0ea"/></linearGradient>' +
+    '<linearGradient id="sp-lit1" x1="0" y1="0" x2="0" y2="1">' +
+    '<stop offset="0" stop-color="#7ff0ff"/><stop offset="1" stop-color="#4f7dff"/></linearGradient>' +
+    '<linearGradient id="sp-lit2" x1="0" y1="0" x2="0" y2="1">' +
+    '<stop offset="0" stop-color="#7fb0ff"/><stop offset="1" stop-color="#6a5bff"/></linearGradient>' +
+    '<linearGradient id="sp-lit3" x1="0" y1="0" x2="0" y2="1">' +
+    '<stop offset="0" stop-color="#b18cff"/><stop offset="1" stop-color="#7a4ffb"/></linearGradient>' +
+    '<linearGradient id="sp-blk" x1="0" y1="0" x2="0" y2="1">' +
+    '<stop offset="0" stop-color="#05070f"/><stop offset="1" stop-color="#1c2340"/></linearGradient>' +
+    '<filter id="sp-glow" x="-40%" y="-40%" width="180%" height="180%">' +
+    '<feDropShadow dx="0" dy="0" stdDeviation="3" flood-color="#3d7bff" flood-opacity=".9"/></filter>' +
+    '<filter id="sp-bloom" x="-80%" y="-60%" width="260%" height="220%">' +
+    '<feDropShadow dx="0" dy="0" stdDeviation="7" flood-color="#4f7dff" flood-opacity=".95"/></filter>' +
     '</defs>' +
-    '<ellipse cx="160" cy="80" rx="158" ry="70" fill="url(#hero-halo)"/>' +
-    '<rect class="kbase" x="10.5" y="26.5" width="299" height="111" rx="14"/>' +
-    '<rect class="krail" x="18" y="33" width="284" height="9" rx="2"/>' +
-    keys + '</svg>';
+    // colonnes lumineuses (égaliseur) montant du bas, opacités variées
+    '<rect x="26" y="96" width="9" height="132" rx="4.5" fill="url(#sp-bar)" opacity=".4"/>' +
+    '<rect x="66" y="128" width="9" height="100" rx="4.5" fill="url(#sp-bar)" opacity=".65"/>' +
+    '<rect x="160" y="108" width="9" height="120" rx="4.5" fill="url(#sp-bar)" opacity=".5"/>' +
+    '<rect x="258" y="88" width="9" height="140" rx="4.5" fill="url(#sp-bar)" opacity=".75"/>' +
+    '<rect x="306" y="124" width="9" height="104" rx="4.5" fill="url(#sp-bar)" opacity=".45"/>' +
+    // clé de sol stylisée + notes (croches), en nuage ascendant vers la droite
+    '<g fill="none" stroke="url(#sp-stroke)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" filter="url(#sp-glow)">' +
+    '<path d="M56 118c-7 1-11-7-6-12 5-4 11 1 9 7l-10-52c-2-10 3-19 9-15 7 5 4 15-3 22-9 9-15 16-10 27 3 8 15 9 18 0 2-7-3-14-11-12"/>' +
+    note(140, 84, 1) +
+    '<g transform="translate(196 56)"><path d="M4.5 -2V-24M22.5 -6V-28M4.5 -24L22.5 -28"/>' +
+    '<ellipse cx="0" cy="0" rx="5.5" ry="4" fill="url(#sp-stroke)" stroke="none" transform="rotate(-16)"/>' +
+    '<ellipse cx="18" cy="-4" rx="5.5" ry="4" fill="url(#sp-stroke)" stroke="none" transform="rotate(-16 18 -4)"/></g>' +
+    note(258, 46, 0.85) + note(300, 30, 0.7) +
+    '</g>' +
+    // clavier en perspective (trapèzes par skew), noires glossy, 3 touches allumées
+    '<g transform="translate(46 156) skewX(-16)">' +
+    '<rect x="-12" y="-10" width="301" height="100" rx="10" fill="#0b1130" stroke="rgba(255,255,255,.08)"/>' +
+    '<rect x="-6" y="-6" width="289" height="1.4" rx=".7" fill="rgba(158,178,255,.3)"/>' +
+    keys + shines + blacks + '</g>' +
+    '</svg>';
 })();
 
 function openSong(id) {
@@ -200,22 +240,31 @@ function openSong(id) {
 }
 
 // Splash screen de lancement (maquette) : plein écran à l'ouverture, disparaît
-// sur « Commencer ». Il ne fait PAS partie des onglets de l'application.
+// sur « Commencer » ou « Se connecter » (même action : PAS de compte, purement
+// esthétique). « S'inscrire » se contente d'un toast « Bientôt disponible ».
 function showSplash() {
   const el = document.createElement('div');
   el.id = 'splash';
   el.innerHTML = `
     <div class="splash-inner">
-      <h1><span class="hero-line">Accompagnement</span><span class="hero-line hero-grad">Piano</span></h1>
+      <h1><span class="splash-over">Accompagnement</span><span class="splash-name">Piano</span></h1>
       <p class="subtitle">Apprenez à jouer de magnifiques accompagnements, pas à pas.</p>
-      ${HERO_ART}
-      <div class="hero-cta"><button id="splash-start" class="btn btn-primary">Commencer</button></div>
+      ${SPLASH_ART}
+      <div class="splash-actions">
+        <button id="splash-start" class="btn btn-primary splash-btn">Commencer</button>
+        <button id="splash-login" class="splash-ghost">Se connecter</button>
+        <p class="splash-signup">Pas encore de compte ?
+          <button type="button" id="splash-signup" class="splash-link">S'inscrire</button></p>
+      </div>
     </div>`;
   document.body.appendChild(el);
-  document.getElementById('splash-start').addEventListener('click', () => {
+  const enter = () => {
     el.classList.add('splash-out');
     setTimeout(() => el.remove(), 350);
-  });
+  };
+  document.getElementById('splash-start').addEventListener('click', enter);
+  document.getElementById('splash-login').addEventListener('click', enter);
+  document.getElementById('splash-signup').addEventListener('click', () => prToast('Bientôt disponible'));
 }
 
 function renderAccueil() {
@@ -298,7 +347,7 @@ function refreshCards() {
 function renderList() {
   document.getElementById('view-list').innerHTML = `
     <div class="page-head">
-      <h1>🎵 Mes Partitions</h1>
+      <h1>Mes Partitions</h1>
       <p class="subtitle">Gérez vos morceaux et accords de piano</p>
     </div>
     <div class="toolbar">
@@ -595,7 +644,7 @@ function renderChordsPage() {
   document.getElementById('view-chords').innerHTML = `
     <button class="btn btn-link" id="ch-back">← Leçons</button>
     <div class="page-head">
-      <h1>🎹 Dictionnaire d'accords</h1>
+      <h1>Dictionnaire d'accords</h1>
       <p class="subtitle">Choisissez un accord pour voir comment le jouer</p>
     </div>
     <div class="picker">
@@ -658,6 +707,37 @@ function prNoteNames(it) {
   const useFlats = prUseFlats();
   return it.notes.map(n => Chords.noteName(n % 12, useFlats)).join(' – ');
 }
+// « Notes : Do – Mi – Sol » avec les noms de notes en bleu clair (maquette).
+function prNotesHTML(it) {
+  if (!it) return '';
+  const useFlats = prUseFlats();
+  return 'Notes : ' + it.notes
+    .map(n => `<span class="pr-notename">${esc(Chords.noteName(n % 12, useFlats))}</span>`)
+    .join(' – ');
+}
+// Version longue de l'accord courant : « Do majeur 7 », « La mineur »…
+const PR_SUFFIX_LONG = {
+  '': 'majeur', 'm': 'mineur', '7': '7', 'm7': 'mineur 7', 'maj7': 'majeur 7',
+  'sus4': 'sus4', 'sus2': 'sus2', '7sus4': '7 sus4', 'dim': 'diminué',
+  'dim7': 'diminué 7', 'aug': 'augmenté', '6': '6', 'm6': 'mineur 6',
+  'add9': 'add9', '9': '9', 'm9': 'mineur 9',
+};
+function prLongLabel(it) {
+  if (!it || !it.chord) return '';
+  const root = Chords.noteName(Chords.mod12(it.chord.root), prUseFlats());
+  const suffix = PR_SUFFIX_LONG[it.chord.suffix] ?? it.chord.suffix;
+  return (root + ' ' + suffix).trim();
+}
+// Icônes en traits de l'écran Pratique (24×24, stroke 1.8, currentColor).
+const PR_IC = {
+  back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M15 5l-7 7 7 7"/></svg>',
+  speaker: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M13 5.5 8.1 9.5H4.5v5h3.6L13 18.5z"/><path d="M16 9.2a4.2 4.2 0 0 1 0 5.6"/><path d="M18.4 6.6a7.6 7.6 0 0 1 0 10.8"/></svg>',
+  check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+  prev: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><rect x="5.5" y="5.5" width="2.2" height="13" rx="1.1"/><path d="M18.5 6.4v11.2c0 .9-1 1.4-1.7.9L9 12.9c-.6-.45-.6-1.35 0-1.8l7.8-5.6c.7-.5 1.7 0 1.7.9z"/></svg>',
+  next: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><rect x="16.3" y="5.5" width="2.2" height="13" rx="1.1"/><path d="M5.5 6.4v11.2c0 .9 1 1.4 1.7.9l7.8-5.6c.6-.45.6-1.35 0-1.8L7.2 5.5c-.7-.5-1.7 0-1.7.9z"/></svg>',
+  note: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9.7 17V6.4l7-1.6V15"/><circle cx="7.6" cy="17.2" r="2.1" fill="currentColor" stroke="none"/><circle cx="14.6" cy="15.1" r="2.1" fill="currentColor" stroke="none"/></svg>',
+  hand: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M8 12V5.5a1.25 1.25 0 0 1 2.5 0V11m0-6.5a1.25 1.25 0 0 1 2.5 0V11m0-5.2a1.25 1.25 0 0 1 2.5 0V12m0-3.4a1.25 1.25 0 0 1 2.5 0v6c0 3.6-2.6 6.4-6.4 6.4-2.9 0-4.4-1.4-5.6-3.4l-2.3-4a1.3 1.3 0 0 1 2.2-1.3L8 14.2"/></svg>',
+};
 
 /* ---------- Rafraîchissements ciblés (jamais de re-render pendant la lecture) ---------- */
 // Tous ces helpers sont sans effet si l'écran n'est pas rendu : un callback
@@ -667,10 +747,13 @@ function prRefreshCurrent() {
   if (!nameEl) return;
   const items = prItems();
   const cur = items[pr.index] || null;
-  // textContent partout : les libellés d'accords ne sont jamais interprétés en HTML.
+  // textContent pour les libellés (jamais interprétés en HTML) ; la ligne des
+  // notes est reconstruite à partir de fragments échappés (prNotesHTML).
   nameEl.textContent = cur ? cur.label : '—';
+  const longEl = document.getElementById('pr-long');
+  if (longEl) longEl.textContent = prLongLabel(cur);
   const notesEl = document.getElementById('pr-notes');
-  if (notesEl) notesEl.textContent = cur ? 'Notes : ' + prNoteNames(cur) : '';
+  if (notesEl) notesEl.innerHTML = prNotesHTML(cur);
   const kbd = document.getElementById('pr-kbd');
   if (kbd) kbd.innerHTML = cur ? Keyboard.render(cur.notes, null, prUseFlats(), Chords.noteName) : '';
   document.querySelectorAll('#pr-chips .pr-chip').forEach((c, i) => {
@@ -678,6 +761,19 @@ function prRefreshCurrent() {
     c.classList.toggle('is-current', on);
     if (on) c.setAttribute('aria-current', 'true'); else c.removeAttribute('aria-current');
   });
+  // segments : remplis jusqu'à l'accord courant inclus + ligne « n / total »
+  document.querySelectorAll('#pr-segs .pr-seg')
+    .forEach((s, i) => s.classList.toggle('is-done', i <= pr.index));
+  const count = document.getElementById('pr-count');
+  if (count) count.textContent = items.length ? (pr.index + 1) + ' / ' + items.length : '0 / 0';
+}
+// ⏮ / ⏭ : recule ou avance d'un accord (boucle aux extrémités) et le joue.
+function prStep(dir) {
+  const items = prItems();
+  if (!items.length) return;
+  pr.index = (pr.index + dir + items.length) % items.length;
+  prRefreshCurrent();
+  prPlayCurrent(items[pr.index]);
 }
 function prSetBeat(barBeat) {
   document.querySelectorAll('#pr-beats .pr-beat')
@@ -811,44 +907,70 @@ function renderPratique() {
     : (preset ? preset.description : '');
 
   document.getElementById('view-pratique').innerHTML = `
-    <div class="page-head">
-      <h1>🎹 Pratique</h1>
-      <p class="subtitle">Enchaînez une progression d'accords au métronome</p>
+    <div class="pr-top">
+      <button type="button" id="pr-back" class="pr-iconbtn" aria-label="Retour à l'accueil">${PR_IC.back}</button>
+      <h1>Pratique</h1>
+      <span class="pr-dots" aria-hidden="true">⋮</span>
     </div>
     <div class="toolbar pr-pickers">
       <label>Progression <select id="pr-preset">${presetOptions}</select></label>
       <label>Tonalité <select id="pr-key"${isChant ? ' disabled title="Tonalité d\'affichage du chant"' : ''}>${keyOptions}</select></label>
     </div>
     <p class="pr-desc">${esc(desc)}</p>
+    <div id="pr-segs" class="pr-segs" aria-hidden="true">${items.map((it, i) =>
+      `<span class="pr-seg${i <= pr.index ? ' is-done' : ''}"></span>`).join('')}</div>
+    <p class="pr-count-line"><span>Progression en cours</span><span id="pr-count">${items.length ? (pr.index + 1) + ' / ' + items.length : '0 / 0'}</span></p>
     <div id="pr-chips" class="pr-chips">${items.map((it, i) =>
       `<button type="button" class="pr-chip${i === pr.index ? ' is-current' : ''}"${i === pr.index ? ' aria-current="true"' : ''} data-i="${i}">${esc(it.label)}</button>`).join('')}</div>
     <div class="pr-stage">
-      <div class="pr-now">
-        <span class="pr-now-label">Accord courant</span>
+      <div class="pr-nowrow">
         <span id="pr-name" class="pr-name">${esc(cur ? cur.label : '—')}</span>
-        <p id="pr-notes" class="pr-notes">${cur ? 'Notes : ' + esc(prNoteNames(cur)) : ''}</p>
+        <span class="pr-nowside">
+          <span id="pr-long" class="pr-long">${esc(prLongLabel(cur))}</span>
+          <button type="button" id="pr-listen" class="pr-speaker" aria-label="Réécouter l'accord">${PR_IC.speaker}</button>
+        </span>
       </div>
+      <p id="pr-notes" class="pr-notes">${prNotesHTML(cur)}</p>
       <div id="pr-kbd" class="pr-kbd">${cur ? Keyboard.render(cur.notes, null, useFlats, Chords.noteName) : ''}</div>
+    </div>
+    <div class="pr-consigne">
+      <div class="pr-consigne-main">
+        <p class="pr-consigne-title">Jouez cet accord</p>
+        <p class="pr-consigne-note">Maintenez les touches jusqu'à ce que toutes soient illuminées.</p>
+      </div>
+      <span class="pr-check" aria-hidden="true">${PR_IC.check}</span>
     </div>
     <div class="pr-panel">
       <div id="pr-beats" class="pr-beats" aria-hidden="true">${'<span class="pr-beat"></span>'.repeat(PR_BEATS)}</div>
       <div class="pr-transport">
-        <button type="button" id="pr-play" class="pr-play" aria-pressed="false" aria-label="Lancer la lecture">
-          <span class="pr-play-icon" aria-hidden="true">▶</span>
-        </button>
-        <div class="pr-bpm">
-          <button type="button" id="pr-bpm-down" class="btn pr-step" aria-label="Ralentir de 4 BPM">−</button>
+        <div class="pr-tile pr-bpmtile">
+          <button type="button" id="pr-bpm-down" class="pr-mini" aria-label="Ralentir de 4 BPM">−</button>
+          <span class="pr-bpm-ic" aria-hidden="true">${PR_IC.note}</span>
           <span class="pr-bpm-read"><strong id="pr-bpm">${esc(pr.bpm)}</strong><small>BPM</small></span>
-          <button type="button" id="pr-bpm-up" class="btn pr-step" aria-label="Accélérer de 4 BPM">+</button>
+          <button type="button" id="pr-bpm-up" class="pr-mini" aria-label="Accélérer de 4 BPM">+</button>
         </div>
+        <div class="pr-transport-mid">
+          <button type="button" id="pr-prev" class="pr-skip" aria-label="Accord précédent">${PR_IC.prev}</button>
+          <button type="button" id="pr-play" class="pr-play" aria-pressed="false" aria-label="Lancer la lecture">
+            <span class="pr-play-icon" aria-hidden="true">▶</span>
+          </button>
+          <button type="button" id="pr-next" class="pr-skip" aria-label="Accord suivant">${PR_IC.next}</button>
+        </div>
+        <button type="button" id="pr-left" class="pr-tile pr-tile-toggle pr-toggle${pr.mainGauche ? ' active' : ''}" aria-pressed="${pr.mainGauche}">${PR_IC.hand}<span>Main gauche</span></button>
       </div>
       <div class="pr-toggles">
-        <button type="button" id="pr-left" class="pr-toggle${pr.mainGauche ? ' active' : ''}" aria-pressed="${pr.mainGauche}">🖐 Main gauche</button>
         <button type="button" id="pr-arp" class="pr-toggle${pr.arpege ? ' active' : ''}" aria-pressed="${pr.arpege}">♪ Arpège</button>
       </div>
       <p class="pr-hint">Un accord par mesure · les touches du clavier se jouent au doigt.</p>
     </div>`;
 
+  document.getElementById('pr-back').addEventListener('click', () => { renderAccueil(); showView('view-accueil'); });
+  document.getElementById('pr-listen').addEventListener('click', () => {
+    const it = prItems()[pr.index];
+    if (it) prPlayCurrent(it);
+  });
+  document.getElementById('pr-prev').addEventListener('click', () => prStep(-1));
+  document.getElementById('pr-next').addEventListener('click', () => prStep(1));
   document.getElementById('pr-preset').addEventListener('change', e => {
     pr.presetId = e.target.value;
     pr.index = 0;
@@ -982,6 +1104,70 @@ function lgFullHTML(done, total) {
     ? '<p class="lg-full">✔ Module terminé — bravo, la leçon est comptée dans vos progrès.</p>' : '';
 }
 
+/* ---------- Icônes 3D des modules (maquette) ----------
+   Construites en couches : base en dégradé saturé, reflet blanc .25,
+   glow feDropShadow de la couleur de l'icône. `variant` distingue les ids
+   par écran (Leçons ET Progrès sont dans le DOM en même temps : jamais
+   deux defs homonymes, sinon le navigateur peut invalider la référence). */
+function lgIconSVG(moduleId, variant) {
+  const p = `ic-${esc(variant)}-${esc(moduleId)}`;
+  const open = `<svg viewBox="0 0 40 40" aria-hidden="true" focusable="false"><defs>`;
+  const glow = (color) =>
+    `<filter id="${p}f" x="-45%" y="-45%" width="190%" height="190%">` +
+    `<feDropShadow dx="0" dy="1" stdDeviation="2.5" flood-color="${color}" flood-opacity=".85"/></filter>`;
+  switch (moduleId) {
+    case 'accords':   // petit clavier en perspective, bleu
+      return open +
+        `<linearGradient id="${p}g" x1="0" y1="0" x2="0" y2="1">` +
+        '<stop offset="0" stop-color="#7fb0ff"/><stop offset="1" stop-color="#2c55d4"/></linearGradient>' +
+        glow('#3d7bff') + '</defs>' +
+        `<g transform="translate(6 10) skewX(-8)" filter="url(#${p}f)">` +
+        `<rect x="0" y="0" width="30" height="21" rx="3" fill="url(#${p}g)"/>` +
+        '<path d="M10.2 9.5v11.5M20.4 9.5v11.5" stroke="#0d1234" stroke-width="1.6" opacity=".55" fill="none"/>' +
+        '<rect x="7.5" y="0" width="5" height="9.5" rx="1" fill="#0d1234" opacity=".8"/>' +
+        '<rect x="17.7" y="0" width="5" height="9.5" rx="1" fill="#0d1234" opacity=".8"/>' +
+        '<rect x="1.6" y="1.2" width="26.8" height="5" rx="2.5" fill="#fff" opacity=".25"/>' +
+        '</g></svg>';
+    case 'rythmes':   // double croche épaisse, violette
+      return open +
+        `<linearGradient id="${p}g" x1="0" y1="0" x2="0" y2="1">` +
+        '<stop offset="0" stop-color="#c3a2ff"/><stop offset="1" stop-color="#6a3ff0"/></linearGradient>' +
+        glow('#8a63ff') + '</defs>' +
+        `<g filter="url(#${p}f)">` +
+        `<path d="M11.5 10.5 29.5 6.6v4.8L11.5 15.3z" fill="url(#${p}g)"/>` +
+        `<path d="M11.5 17 29.5 13.1v3.4L11.5 20.4z" fill="url(#${p}g)"/>` +
+        `<rect x="9.9" y="10.5" width="3.2" height="19.5" rx="1.4" fill="url(#${p}g)"/>` +
+        `<rect x="26.3" y="6.8" width="3.2" height="17.8" rx="1.4" fill="url(#${p}g)"/>` +
+        `<ellipse cx="9" cy="30.6" rx="4.7" ry="3.5" fill="url(#${p}g)"/>` +
+        `<ellipse cx="25.4" cy="25.2" rx="4.7" ry="3.5" fill="url(#${p}g)"/>` +
+        '<path d="M12 10.9 29 7.2v2L12 12.9z" fill="#fff" opacity=".25"/>' +
+        '</g></svg>';
+    case 'progressions':   // 3 barres montantes, violet → bleu
+      return open +
+        `<linearGradient id="${p}g" x1="0" y1="0" x2="1" y2="1">` +
+        '<stop offset="0" stop-color="#a06bff"/><stop offset="1" stop-color="#3d7bff"/></linearGradient>' +
+        glow('#7a6bff') + '</defs>' +
+        `<g filter="url(#${p}f)">` +
+        `<rect x="7" y="21" width="6.5" height="12" rx="2.6" fill="url(#${p}g)"/>` +
+        `<rect x="16.75" y="14" width="6.5" height="19" rx="2.6" fill="url(#${p}g)"/>` +
+        `<rect x="26.5" y="7" width="6.5" height="26" rx="2.6" fill="url(#${p}g)"/>` +
+        '<rect x="8.2" y="22.2" width="2" height="9" rx="1" fill="#fff" opacity=".28"/>' +
+        '<rect x="17.95" y="15.2" width="2" height="12" rx="1" fill="#fff" opacity=".28"/>' +
+        '<rect x="27.7" y="8.2" width="2" height="15" rx="1" fill="#fff" opacity=".28"/>' +
+        '</g></svg>';
+    default:   // 'pratique' : 5 touches de piano, bleues
+      return open +
+        `<linearGradient id="${p}g" x1="0" y1="0" x2="0" y2="1">` +
+        '<stop offset="0" stop-color="#8fc0ff"/><stop offset="1" stop-color="#3556d8"/></linearGradient>' +
+        glow('#3d7bff') + '</defs>' +
+        `<g filter="url(#${p}f)">` +
+        [0, 1, 2, 3, 4].map(i =>
+          `<rect x="${6.5 + i * 5.7}" y="8" width="4.7" height="24" rx="2.2" fill="url(#${p}g)"/>`).join('') +
+        '<rect x="7.5" y="9.2" width="26.2" height="4.6" rx="2.3" fill="#fff" opacity=".25"/>' +
+        '</g></svg>';
+  }
+}
+
 /* ---------- Accueil : les 4 cartes ---------- */
 function lgHomeHTML() {
   const g = Progress.load().progress;
@@ -989,7 +1175,7 @@ function lgHomeHTML() {
     const done = g.modules[m.id] || 0, total = g.totals[m.id] || 0;
     return `
       <button type="button" class="lg-card" data-module="${esc(m.id)}">
-        <span class="lg-icon" aria-hidden="true">${esc(m.icone)}</span>
+        <span class="lg-icon" aria-hidden="true">${lgIconSVG(m.id, 'lg')}</span>
         <span class="lg-card-main">
           <span class="lg-card-title">${esc(m.titre)}</span>
           <span class="lg-card-note">${esc(m.description)}</span>
@@ -1000,7 +1186,7 @@ function lgHomeHTML() {
   }).join('');
   return `
     <div class="page-head">
-      <h1>📚 Leçons</h1>
+      <h1>Leçons</h1>
       <p class="subtitle">Choisissez un module</p>
     </div>
     <div class="lg-modules">${cards}</div>`;
@@ -1139,7 +1325,7 @@ function lgMarkKey(path, state) {
     return;
   }
   const ids = lgSvgIds();
-  path.setAttribute('style', `fill:${ids.grad ? `url(#${ids.grad}) ` : ''}#8b6bff;stroke:#4f8cff`);
+  path.setAttribute('style', `fill:${ids.grad ? `url(#${ids.grad}) ` : ''}#7fb0ff;stroke:#4f7dff`);
   if (ids.glow) path.setAttribute('filter', `url(#${ids.glow})`);
   path.classList.add('lg-sel');
 }
@@ -1335,13 +1521,28 @@ function pgModuleMeta(id) {
   return { icone: m ? m.icone : '•', titre: m ? m.titre : id };
 }
 
-function pgTileHTML(icon, valeur, libelle) {
+// Icônes en traits des tuiles d'aperçu (24×24, stroke 1.8, currentColor) :
+// la pastille ronde colorée est portée par la classe de ton (pg-tone-*).
+const PG_TILE_ICONS = {
+  note: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9.7 17V6.4l7-1.6V15"/><circle cx="7.6" cy="17.2" r="2.1" fill="currentColor" stroke="none"/><circle cx="14.6" cy="15.1" r="2.1" fill="currentColor" stroke="none"/></svg>',
+  clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/></svg>',
+  flame: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3.5c.9 3-3.6 4.8-3.6 8.6a4.8 4.8 0 0 0 9.6.2c0-3.5-2.7-4.6-3.5-7.3-.9 1.3-1.5 2-2.5 2.9"/></svg>',
+  star: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 4l2.35 4.85 5.35.7-3.95 3.7 1 5.3L12 15.95l-4.75 2.6 1-5.3-3.95-3.7 5.35-.7z"/></svg>',
+};
+
+function pgTileHTML(iconKey, tone, valeur, libelle) {
   return `
     <li class="pg-tile">
-      <span class="pg-tile-icon" aria-hidden="true">${esc(icon)}</span>
+      <span class="pg-tile-icon pg-tone-${esc(tone)}" aria-hidden="true">${PG_TILE_ICONS[iconKey] || ''}</span>
       <span class="pg-tile-value">${esc(valeur)}</span>
       <span class="pg-tile-label">${esc(libelle)}</span>
     </li>`;
+}
+
+// En-tête de section avec, à droite, un « Voir tout » décoratif (maquette).
+function pgSectionHead(titre) {
+  return `<div class="pg-sechead"><h2>${esc(titre)}</h2>` +
+    '<span class="pg-seeall" aria-hidden="true">Voir tout</span></div>';
 }
 
 function pgProfileHTML(profile, lvl) {
@@ -1355,7 +1556,7 @@ function pgProfileHTML(profile, lvl) {
         <span class="pg-xp" aria-hidden="true"><span class="pg-xp-fill" style="width:${pct}%"></span></span>
         <p class="pg-xp-label">${esc(lvl.intoLevel)} / ${esc(lvl.needed)} XP</p>
       </div>
-      <span class="pg-hex-level" aria-hidden="true"><small>Niveau</small><strong>${esc(lvl.level)}</strong></span>
+      <span class="pg-hex-level" aria-hidden="true"><span class="pg-hex-level-in"><small>Niveau</small><strong>${esc(lvl.level)}</strong></span></span>
       <button type="button" id="pg-edit" class="pg-pencil"
         aria-label="Modifier le profil" title="Modifier le prénom et l'avatar">✏️</button>
     </div>`;
@@ -1383,12 +1584,79 @@ function pgEditHTML(profile) {
     </form>`;
 }
 
+/* Badges hexagonaux : anneau « métallique » en dégradé propre à chaque badge
+   (classes pg-ring-*), intérieur sombre, icône SVG glossy au centre. Les ids
+   de dégradés sont stables et préfixés par badge (« ic-bg-<id> ») : chaque
+   icône n'est rendue qu'une fois, dans #view-progres. */
+const PG_BADGE_TONE = {
+  'premier-pas': 'blue', 'premiere-pratique': 'violet', 'serie-3': 'orange',
+  'premiere-lecon': 'teal', 'niveau-3': 'gold', 'module-complet': 'gold',
+};
+const PG_TONE_STOPS = {
+  blue: ['#9dc3ff', '#3d7bff'], violet: ['#cdb4ff', '#8a63ff'],
+  orange: ['#ffd29d', '#ff7a1a'], teal: ['#9af0e4', '#18a58f'],
+  gold: ['#ffe9ad', '#f0a92e'],
+};
+function pgBadgeIconSVG(badgeId, earned) {
+  if (!earned) {
+    // cadenas discret, sans dégradé (l'anneau gris suffit à dire « verrouillé »)
+    return '<svg viewBox="0 0 40 40" aria-hidden="true" focusable="false">' +
+      '<rect x="12.5" y="18" width="15" height="12.5" rx="3" fill="#8e97c2"/>' +
+      '<path d="M15.5 18v-3.6a4.5 4.5 0 0 1 9 0V18" fill="none" stroke="#8e97c2" stroke-width="2.6"/></svg>';
+  }
+  const tone = PG_BADGE_TONE[badgeId] || 'blue';
+  const [c1, c2] = PG_TONE_STOPS[tone] || PG_TONE_STOPS.blue;
+  const p = `ic-bg-${esc(badgeId)}`;
+  const open = '<svg viewBox="0 0 40 40" aria-hidden="true" focusable="false"><defs>' +
+    `<linearGradient id="${p}g" x1="0" y1="0" x2="0" y2="1">` +
+    `<stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient></defs>`;
+  const G = `fill="url(#${p}g)"`;
+  switch (badgeId) {
+    case 'premier-pas':        // double note
+      return open +
+        `<path d="M13.5 12 28.5 8.6v4.6L13.5 16.6z" ${G}/>` +
+        `<rect x="11.9" y="12" width="3" height="16.5" rx="1.3" ${G}/>` +
+        `<rect x="25.5" y="8.8" width="3" height="15" rx="1.3" ${G}/>` +
+        `<ellipse cx="11" cy="28.8" rx="4.3" ry="3.2" ${G}/>` +
+        `<ellipse cx="24.6" cy="24.1" rx="4.3" ry="3.2" ${G}/>` +
+        '<path d="M14 12.4 28 9.2v1.9L14 14.3z" fill="#fff" opacity=".3"/></svg>';
+    case 'premiere-pratique':  // mini clavier
+      return open +
+        `<rect x="7" y="11" width="26" height="18" rx="3" ${G}/>` +
+        '<path d="M15.7 19v10M24.3 19v10" stroke="#0d1234" stroke-width="1.6" opacity=".55" fill="none"/>' +
+        '<rect x="13.3" y="11" width="4.5" height="8" rx="1" fill="#0d1234" opacity=".8"/>' +
+        '<rect x="22.2" y="11" width="4.5" height="8" rx="1" fill="#0d1234" opacity=".8"/>' +
+        '<rect x="8.4" y="12.2" width="23.2" height="4.4" rx="2.2" fill="#fff" opacity=".25"/></svg>';
+    case 'serie-3':            // flamme
+      return open +
+        `<path d="M20 6c1.6 5.4-6.4 8.4-6.4 15a6.4 6.4 0 0 0 12.8.3C26.4 16 21.8 14 20 6z" ${G}/>` +
+        '<path d="M20 16.5c.9 2.8-2.9 4-2.9 7a2.9 2.9 0 0 0 5.8.1c0-2.4-2-3.3-2.9-7.1z" fill="#fff" opacity=".3"/></svg>';
+    case 'premiere-lecon':     // livre ouvert
+      return open +
+        `<path d="M20 11.5c-2.4-2-5.6-2.7-10-2.7v17.4c4.4 0 7.6.7 10 2.8 2.4-2.1 5.6-2.8 10-2.8V8.8c-4.4 0-7.6.7-10 2.7z" ${G}/>` +
+        '<path d="M20 11.5v17.5" stroke="#0d1234" stroke-width="1.6" opacity=".55" fill="none"/>' +
+        '<path d="M11.6 10.7c3.2.2 5.7.8 7.4 2v2c-1.7-1.2-4.2-1.9-7.4-2.1z" fill="#fff" opacity=".3"/></svg>';
+    case 'niveau-3':           // étoile
+      return open +
+        `<path d="M20 6.5l4 8.2 9 1.2-6.6 6.2 1.7 8.9L20 26.7 11.9 31l1.7-8.9L7 15.9l9-1.2z" ${G}/>` +
+        '<path d="M20 9.5l2.8 5.8 3.2.4-4.8 1.3z" fill="#fff" opacity=".3"/></svg>';
+    default:                   // 'module-complet' : trophée
+      return open +
+        `<path d="M13 8h14v7.5a7 7 0 0 1-14 0z" ${G}/>` +
+        `<path d="M13 9.8H8.6a5 5 0 0 0 4.9 6M27 9.8h4.4a5 5 0 0 1-4.9 6" fill="none" stroke="url(#${p}g)" stroke-width="2.4"/>` +
+        `<rect x="18.4" y="21.5" width="3.2" height="5.5" ${G}/>` +
+        `<rect x="13.5" y="27" width="13" height="4" rx="1.6" ${G}/>` +
+        '<rect x="14.5" y="9.2" width="4.4" height="6.5" rx="2.2" fill="#fff" opacity=".3"/></svg>';
+  }
+}
+
 function pgBadgesHTML(earned) {
   const cells = Progress.BADGES.map(b => {
     const on = earned.includes(b.id);
+    const tone = PG_BADGE_TONE[b.id] || 'blue';
     return `
       <li class="pg-badge${on ? ' is-earned' : ' is-locked'}" title="${esc(b.titre + ' — ' + b.description)}">
-        <span class="pg-hex" aria-hidden="true"><span class="pg-hex-emoji">${esc(on ? b.emoji : '🔒')}</span></span>
+        <span class="pg-hex${on ? ' pg-ring-' + esc(tone) : ''}" aria-hidden="true"><span class="pg-hex-in">${pgBadgeIconSVG(b.id, on)}</span></span>
         <span class="pg-badge-label">${esc(b.titre)}</span>
         <span class="pg-sr">${on ? 'Gagné' : 'Verrouillé'} — ${esc(b.description)}</span>
       </li>`;
@@ -1419,7 +1687,7 @@ function pgRender() {
     const meta = pgModuleMeta(id);
     return `
       <li class="pg-module">
-        <span class="pg-module-icon" aria-hidden="true">${esc(meta.icone)}</span>
+        <span class="pg-module-icon" aria-hidden="true">${lgIconSVG(id, 'pg')}</span>
         <span class="pg-module-main">
           <span class="pg-module-name">${esc(meta.titre)}</span>
           <span class="lg-track">${lgBarHTML(progress.modules[id] || 0, progress.totals[id] || 0)}</span>
@@ -1429,25 +1697,25 @@ function pgRender() {
 
   document.getElementById('view-progres').innerHTML = `
     <div class="page-head">
-      <h1>📈 Progrès</h1>
+      <h1>Progrès</h1>
       <p class="subtitle">Votre profil, votre niveau et vos badges</p>
     </div>
     ${pgEdit ? pgEditHTML(profile) : pgProfileHTML(profile, lvl)}
     <div class="pg-section">
-      <h2>Aperçu</h2>
+      ${pgSectionHead('Aperçu')}
       <ul class="pg-tiles">
-        ${pgTileHTML('📚', progress.lecons, 'Leçons terminées')}
-        ${pgTileHTML('⏱', pgMinutesLabel(progress.tempsPratiqueMin), 'Temps de pratique')}
-        ${pgTileHTML('🔥', profile.streak, 'Série actuelle (jours)')}
-        ${pgTileHTML('⭐', earned.length, 'Objectifs atteints')}
+        ${pgTileHTML('note', 'blue', progress.lecons, 'Leçons terminées')}
+        ${pgTileHTML('clock', 'blue', pgMinutesLabel(progress.tempsPratiqueMin), 'Temps de pratique')}
+        ${pgTileHTML('flame', 'orange', profile.streak, 'Série actuelle (jours)')}
+        ${pgTileHTML('star', 'gold', earned.length, 'Objectifs atteints')}
       </ul>
     </div>
     <div class="pg-section">
-      <h2>Parcours d'apprentissage</h2>
+      ${pgSectionHead('Parcours d\'apprentissage')}
       <ul class="pg-modules">${modules}</ul>
     </div>
     <div class="pg-section">
-      <h2>Réalisations</h2>
+      ${pgSectionHead('Réalisations')}
       <p class="pg-note">${esc(earned.length)} objectif(s) atteint(s) sur ${esc(Progress.BADGES.length)}.</p>
       ${pgBadgesHTML(earned)}
     </div>`;
