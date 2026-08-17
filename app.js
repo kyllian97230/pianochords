@@ -199,6 +199,25 @@ function openSong(id) {
   showView('view-song');
 }
 
+// Splash screen de lancement (maquette) : plein écran à l'ouverture, disparaît
+// sur « Commencer ». Il ne fait PAS partie des onglets de l'application.
+function showSplash() {
+  const el = document.createElement('div');
+  el.id = 'splash';
+  el.innerHTML = `
+    <div class="splash-inner">
+      <h1><span class="hero-line">Accompagnement</span><span class="hero-line hero-grad">Piano</span></h1>
+      <p class="subtitle">Apprenez à jouer de magnifiques accompagnements, pas à pas.</p>
+      ${HERO_ART}
+      <div class="hero-cta"><button id="splash-start" class="btn btn-primary">Commencer</button></div>
+    </div>`;
+  document.body.appendChild(el);
+  document.getElementById('splash-start').addEventListener('click', () => {
+    el.classList.add('splash-out');
+    setTimeout(() => el.remove(), 350);
+  });
+}
+
 function renderAccueil() {
   const profile = Progress.load().profile;
   const niveau = Progress.levelForXp(profile.xp).level;
@@ -210,11 +229,9 @@ function renderAccueil() {
       <span class="profile-name">${esc(profile.prenom)}</span>
       <span class="badge profile-level">Niveau ${esc(niveau)}</span>
     </div>
-    <div class="hero">
-      <h1><span class="hero-line">Accompagnement</span><span class="hero-line hero-grad">Piano</span></h1>
-      <p class="subtitle">Apprenez à jouer de magnifiques accompagnements, pas à pas.</p>
-      ${HERO_ART}
-      <div class="hero-cta"><button id="ac-start" class="btn btn-primary">Commencer</button></div>
+    <div class="page-head">
+      <h1>Accueil</h1>
+      <p class="subtitle">Bon retour ! Reprenez là où vous vous étiez arrêté.</p>
     </div>
     ${lastSong ? `
     <div class="home-section">
@@ -237,7 +254,6 @@ function renderAccueil() {
         </button>
       </div>
     </div>`;
-  document.getElementById('ac-start').addEventListener('click', () => { renderList(); showView('view-list'); });
   if (lastSong) {
     document.getElementById('ac-resume').addEventListener('click', () => openSong(lastSong.id));
   }
@@ -1477,6 +1493,7 @@ bindAudioDelegation(document.getElementById('view-pratique'));   // clavier sono
 bindAudioDelegation(document.getElementById('view-lecons'));     // clavier sonore du jeu guidé
 renderAccueil();
 showView('view-accueil');
+showSplash();
 
 /* ---------- PWA ---------- */
 if ('serviceWorker' in navigator
