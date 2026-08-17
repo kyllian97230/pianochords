@@ -6,9 +6,9 @@ function New-Icon([int]$size, [string]$path) {
   $bmp = New-Object System.Drawing.Bitmap($size, $size)
   $g = [System.Drawing.Graphics]::FromImage($bmp)
   $g.SmoothingMode = 'AntiAlias'
-  $g.Clear([System.Drawing.Color]::FromArgb(255, 245, 158, 11))  # orange #f59e0b
+  $g.Clear([System.Drawing.Color]::FromArgb(255, 124, 92, 255))  # violet #7c5cff
   $white = [System.Drawing.Brushes]::White
-  $dark = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(255, 31, 41, 55))
+  $dark = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(255, 13, 16, 33))  # bleu nuit #0d1021
   $m = [float]($size * 0.16)
   $w = [float](($size - 2 * $m) / 5)
   $top = [float]($size * 0.28)
