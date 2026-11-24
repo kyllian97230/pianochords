@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE = 'pianochords-v14';
+const CACHE = 'pianochords-v15';
 const ASSETS = [
   './', './index.html', './chords.js', './keyboard.js', './progress.js', './audio.js',
   './pratique.js', './lecons.js', './app.js', './recueil-demarrage.json',
@@ -19,6 +19,14 @@ self.addEventListener('activate', e => {
   );
 });
 
+// Cache d'abord (l'app doit s'ouvrir sans réseau), réseau sinon. Une page
+// demandée hors ligne avec une adresse inattendue retombe sur l'app elle-même.
 self.addEventListener('fetch', e => {
-  e.respondWith(caches.match(e.request).then(r => r || fetch(e.request)));
+  if (e.request.method !== 'GET') return;
+  const page = e.request.mode === 'navigate';
+  e.respondWith(
+    caches.match(e.request, { ignoreSearch: page })
+      .then(r => r || fetch(e.request))
+      .catch(() => (page ? caches.match('./index.html') : Response.error()))
+  );
 });

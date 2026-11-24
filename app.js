@@ -4,13 +4,75 @@
 const STORAGE_KEY = 'cantiques.songs';
 const LAST_SONG_KEY = 'pianochords.lastSong';
 
+const SETTINGS_KEY = 'pianochords.reglages';
+// Défilement automatique d'un chant : vitesses en pixels par seconde.
+const SCROLL_SPEEDS = [8, 14, 22, 32, 46, 64];
+
+// Un chant propre à partir d'une donnée venue du stockage, d'un import ou du
+// recueil de démarrage : tout champ absent ou d'un mauvais type est remis à
+// une valeur sûre. Rend null si le titre ou le corps manquent.
+function sanitizeSong(raw) {
+  if (!raw || typeof raw !== 'object' || typeof raw.titre !== 'string' || typeof raw.corps !== 'string') return null;
+  const str = v => (typeof v === 'string' ? v : '');
+  const origine = Number.isInteger(raw.tonaliteOrigine) ? Chords.mod12(raw.tonaliteOrigine) : 0;
+  return {
+    id: typeof raw.id === 'string' && raw.id ? raw.id : uid(),
+    titre: raw.titre,
+    auteur: str(raw.auteur),
+    reference: str(raw.reference),
+    categorie: str(raw.categorie),
+    bpm: Number.isFinite(raw.bpm) && raw.bpm > 0 ? raw.bpm : null,
+    tags: Array.isArray(raw.tags) ? raw.tags.filter(t => typeof t === 'string') : [],
+    tonaliteOrigine: origine,
+    tonaliteAffichage: Number.isInteger(raw.tonaliteAffichage) ? Chords.mod12(raw.tonaliteAffichage) : origine,
+    corps: raw.corps,
+  };
+}
+// Liste de chants propre : entrées invalides écartées, identifiants uniques.
+function sanitizeSongs(arr) {
+  const out = [], ids = new Set();
+  for (const raw of Array.isArray(arr) ? arr : []) {
+    const s = sanitizeSong(raw);
+    if (!s) continue;
+    if (ids.has(s.id)) s.id = uid();
+    ids.add(s.id);
+    out.push(s);
+  }
+  return out;
+}
+
 function loadSongs() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    const arr = raw ? JSON.parse(raw) : [];
-    return Array.isArray(arr) ? arr : [];
+    return sanitizeSongs(raw ? JSON.parse(raw) : []);
   } catch (e) {
     return [];
+  }
+}
+
+// Réglages de l'appareil : taille du texte, favoris, vitesse de défilement,
+// options de l'écran Pratique. Jamais exportés avec le recueil.
+function loadSettings() {
+  const def = { fontScale: 1, favoris: [], scrollSpeed: 2, pr: {} };
+  try {
+    const o = JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null');
+    if (!o || typeof o !== 'object' || Array.isArray(o)) return def;
+    return {
+      fontScale: Number.isFinite(o.fontScale) ? Math.min(1.8, Math.max(0.7, o.fontScale)) : 1,
+      favoris: Array.isArray(o.favoris) ? o.favoris.filter(x => typeof x === 'string') : [],
+      scrollSpeed: Number.isInteger(o.scrollSpeed)
+        ? Math.min(SCROLL_SPEEDS.length - 1, Math.max(0, o.scrollSpeed)) : 2,
+      pr: o.pr && typeof o.pr === 'object' && !Array.isArray(o.pr) ? o.pr : {},
+    };
+  } catch (e) {
+    return def;
+  }
+}
+function saveSettings() {
+  try {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  } catch (e) {
+    /* réglages de confort : on n'alerte pas si le stockage refuse */
   }
 }
 function saveSongs() {
@@ -40,10 +102,18 @@ function saveLastSong(s) {
 }
 
 let songs = loadSongs();
+const settings = loadSettings();
 let editingId = null;    // chant en cours d'édition (null = nouveau)
+let edDirty = false;     // l'éditeur contient des modifications non enregistrées
 let currentSongId = null;
+let currentView = 'view-accueil';
 let searchQuery = '';
-let fontScale = 1;
+let listFilter = 'tous'; // 'tous' | 'favoris' | 'cat:<catégorie>'
+let listOrder = [];      // identifiants de la liste affichée (chant précédent / suivant)
+let listScrollY = 0;     // position de la liste au moment d'ouvrir un chant
+let pendingListScroll = 0;
+let fontScale = settings.fontScale;
+let dictFrom = 'accueil'; // d'où le dictionnaire a été ouvert (bouton retour)
 let dictRoot = 0;        // page Accords : fondamentale choisie
 let dictSuffix = '';     // page Accords : type choisi
 
@@ -64,27 +134,36 @@ function keyLabel(pc) {
 function getSong(id) { return songs.find(s => s.id === id) || null; }
 
 /* ---------- Rendu du corps (partagé aperçu / affichage) ---------- */
+// Une ligne trop longue passe à la ligne ENTRE deux mots, jamais au milieu
+// d'un mot : Chords.lineAtoms découpe en mots et garde groupées les moitiés
+// d'un mot coupé par un accord (« éterni[Sol]té »).
 function renderBody(corps, delta, useFlats, markInvalid) {
   const blocks = Chords.parseBody(corps);
+  const label = seg => (seg.chord ? Chords.renderChord(seg.chord, delta, useFlats) : String(seg.chordRaw || ''));
   return blocks.map(block => {
     const lines = block.lines.map(segments => {
       const hasChords = segments.some(seg => seg.chordRaw);
       if (!hasChords) {
         const text = segments.map(seg => seg.text).join('');
-        return `<div class="line">${text ? `<span class="seg"><span class="txt">${esc(text)}</span></span>` : ''}</div>`;
+        return `<div class="line line-plain">${esc(text)}</div>`;
       }
-      const segs = segments.map(seg => {
-        let chordHtml = '<span class="chord-slot"> </span>';
-        if (seg.chordRaw) {
-          if (seg.chord) {
-            chordHtml = `<span class="chord" data-chord="${esc(seg.chordRaw)}">${esc(Chords.renderChord(seg.chord, delta, useFlats))}</span>`;
-          } else {
-            chordHtml = `<span class="chord chord-invalid"${markInvalid ? ' title="Accord non reconnu"' : ''}>${esc(seg.chordRaw)}</span>`;
+      const groups = Chords.lineAtoms(segments, seg => label(seg).length);
+      const html = groups.map(group => {
+        const atoms = group.map(atom => {
+          const seg = atom.seg;
+          let chordHtml = '<span class="chord-slot"> </span>';
+          if (seg && seg.chordRaw) {
+            if (seg.chord) {
+              chordHtml = `<span class="chord" data-chord="${esc(seg.chordRaw)}">${esc(label(seg))}</span>`;
+            } else {
+              chordHtml = `<span class="chord chord-invalid"${markInvalid ? ' title="Accord non reconnu"' : ''}>${esc(seg.chordRaw)}</span>`;
+            }
           }
-        }
-        return `<span class="seg">${chordHtml}<span class="txt">${seg.text ? esc(seg.text) : ' '}</span></span>`;
+          return `<span class="seg">${chordHtml}<span class="txt">${atom.text ? esc(atom.text) : ' '}</span></span>`;
+        }).join('');
+        return group.length > 1 ? `<span class="wgroup">${atoms}</span>` : atoms;
       }).join('');
-      return `<div class="line">${segs}</div>`;
+      return `<div class="line">${html}</div>`;
     }).join('');
     return `<div class="block${block.refrain ? ' refrain' : ''}">${lines}</div>`;
   }).join('');
@@ -112,19 +191,135 @@ function showView(id) {
   // Même règle pour les Leçons : écoutes d'accords, motifs de rythme et
   // timers du jeu meurent avec l'écran.
   if (id !== 'view-lecons') lgStop();
+  // … et pour le défilement automatique d'un chant.
+  if (id !== 'view-song') scrollStop();
+  const changed = id !== currentView;
+  // La liste est encore à l'écran ici : on retient où elle en était.
+  if (changed && currentView === 'view-list') listScrollY = window.scrollY;
   for (const v of VIEWS) document.getElementById(v).classList.toggle('hidden', v !== id);
   const active = VIEW_TAB[id];
-  for (const t of TABS) document.getElementById(t).classList.toggle('active', t === active);
+  for (const t of TABS) {
+    const el = document.getElementById(t);
+    el.classList.toggle('active', t === active);
+    if (t === active) el.setAttribute('aria-current', 'page'); else el.removeAttribute('aria-current');
+  }
+  currentView = id;
+  // Un nouvel écran s'ouvre en haut de page (sauf la liste retrouvée par
+  // « Retour », qui revient là où on l'avait laissée).
+  const y = id === 'view-list' ? pendingListScroll : 0;
+  pendingListScroll = 0;
+  if (changed) window.scrollTo(0, y);
+  // L'écran reste allumé tant qu'on lit un chant ou qu'on pratique.
+  wakeWant(id === 'view-song' || id === 'view-pratique');
+  histPush();
 }
 
-/* ---------- Export / Import ---------- */
-function exportSongs() {
-  const blob = new Blob([JSON.stringify({ version: 1, songs }, null, 2)], { type: 'application/json' });
+/* ---------- Écran toujours allumé (chant ouvert, pratique) ---------- */
+// Le pianiste a les deux mains prises : l'écran ne doit pas se mettre en
+// veille. Sans prise en charge du navigateur, rien ne se passe.
+let wakeLock = null;
+let wakeWanted = false;
+function wakeAcquire() {
+  if (!wakeWanted || wakeLock || !navigator.wakeLock || document.visibilityState !== 'visible') return;
+  navigator.wakeLock.request('screen').then(lock => {
+    if (!wakeWanted) { lock.release().catch(() => {}); return; }
+    wakeLock = lock;
+    lock.addEventListener('release', () => { if (wakeLock === lock) wakeLock = null; });
+  }).catch(() => { /* refus du navigateur (batterie faible…) : tant pis */ });
+}
+function wakeWant(on) {
+  wakeWanted = !!on;
+  if (wakeWanted) { wakeAcquire(); return; }
+  if (wakeLock) { const l = wakeLock; wakeLock = null; l.release().catch(() => {}); }
+}
+// Le verrou est perdu quand l'app passe en arrière-plan : on le reprend au retour.
+document.addEventListener('visibilitychange', wakeAcquire);
+
+/* ---------- Bouton « Retour » du téléphone ---------- */
+// Chaque écran ouvert laisse une entrée dans l'historique : le bouton retour
+// d'Android (ou le geste de retour) revient à l'écran précédent au lieu de
+// fermer l'application.
+let histRestoring = false;
+// La position de page est gérée ici (haut d'écran, liste retrouvée) : le
+// navigateur ne doit pas la restaurer de son côté.
+try { history.scrollRestoration = 'manual'; } catch (e) { /* ancien navigateur */ }
+function histState() {
+  return { v: currentView, song: currentView === 'view-song' ? currentSongId : null,
+    mod: currentView === 'view-lecons' ? lg.module : null };
+}
+function histPush() {
+  if (histRestoring) return;
+  try {
+    const st = histState(), cur = history.state;
+    if (cur && cur.v === st.v && cur.song === st.song && cur.mod === st.mod) return;
+    if (cur && cur.v) history.pushState(st, ''); else history.replaceState(st, '');
+  } catch (e) { /* historique indisponible : la navigation marche quand même */ }
+}
+function routeTo(st) {
+  switch (st.v) {
+    case 'view-song':
+      if (getSong(st.song)) { openSong(st.song); return; }
+      // chant supprimé entre-temps : on retombe sur la liste
+    case 'view-editor':   // un brouillon ne se restaure pas : retour à la liste
+    case 'view-list': pendingListScroll = listScrollY; renderList(); showView('view-list'); return;
+    case 'view-pratique': renderPratique(); showView('view-pratique'); return;
+    case 'view-lecons': lg.module = st.mod || null; lgRender(); showView('view-lecons'); return;
+    case 'view-chords': renderChordsPage(); showView('view-chords'); return;
+    case 'view-progres': renderProgres(); showView('view-progres'); return;
+    default: renderAccueil(); showView('view-accueil');
+  }
+}
+window.addEventListener('popstate', e => {
+  const st = e.state;
+  if (!st || !st.v) return;
+  if (!confirmLeaveEditor()) {            // on reste dans l'éditeur
+    try { history.pushState(histState(), ''); } catch (err) { /* sans gravité */ }
+    return;
+  }
+  histRestoring = true;
+  try { routeTo(st); } finally { histRestoring = false; }
+});
+
+// Vrai si on peut quitter l'écran en cours : toujours, sauf si l'éditeur
+// contient des modifications que l'utilisateur ne veut pas perdre.
+function confirmLeaveEditor() {
+  if (currentView !== 'view-editor' || !edDirty) return true;
+  if (!confirm('Quitter sans enregistrer ? Les modifications de ce chant seront perdues.')) return false;
+  edDirty = false;
+  return true;
+}
+window.addEventListener('beforeunload', e => {
+  if (currentView === 'view-editor' && edDirty) { e.preventDefault(); e.returnValue = ''; }
+});
+
+/* ---------- Export / Import / Partage ---------- */
+function downloadJSON(obj, filename) {
+  const blob = new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = 'mes-cantiques.json';
+  a.download = filename;
   a.click();
-  URL.revokeObjectURL(a.href);
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+function exportSongs() {
+  downloadJSON({ version: 1, songs }, 'mes-cantiques.json');
+}
+
+// Un seul chant, pour l'envoyer à un autre pianiste : feuille de partage du
+// téléphone si elle accepte les fichiers, sinon simple téléchargement. Le
+// fichier s'ajoute chez l'autre par « Importer ».
+function shareSong(s) {
+  const data = { version: 1, songs: [s] };
+  const name = (Chords.normalizeText(s.titre).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'chant') + '.json';
+  try {
+    const file = new File([JSON.stringify(data, null, 2)], name, { type: 'application/json' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      navigator.share({ files: [file], title: s.titre }).catch(() => { /* partage annulé */ });
+      return;
+    }
+  } catch (e) { /* pas de partage de fichiers ici : on télécharge */ }
+  downloadJSON(data, name);
+  prToast('Fichier du chant téléchargé');
 }
 
 function importSongs(file) {
@@ -136,26 +331,17 @@ function importSongs(file) {
       if (!Array.isArray(incoming)) throw new Error('format inattendu');
       let added = 0, skipped = 0;
       for (const raw of incoming) {
-        if (!raw || typeof raw.titre !== 'string' || typeof raw.corps !== 'string') { skipped++; continue; }
-        const dup = songs.find(s => s.titre === raw.titre);
-        if (dup && dup.corps === raw.corps) { skipped++; continue; }
-        const origine = Number.isInteger(raw.tonaliteOrigine) ? Chords.mod12(raw.tonaliteOrigine) : 0;
-        songs.push({
-          id: uid(),
-          titre: dup ? raw.titre + ' (importé)' : raw.titre,
-          auteur: typeof raw.auteur === 'string' ? raw.auteur : '',
-          reference: typeof raw.reference === 'string' ? raw.reference : '',
-          categorie: typeof raw.categorie === 'string' ? raw.categorie : '',
-          bpm: Number.isFinite(raw.bpm) ? raw.bpm : null,
-          tags: Array.isArray(raw.tags) ? raw.tags.filter(t => typeof t === 'string') : [],
-          tonaliteOrigine: origine,
-          tonaliteAffichage: Number.isInteger(raw.tonaliteAffichage) ? Chords.mod12(raw.tonaliteAffichage) : origine,
-          corps: raw.corps,
-        });
+        const clean = sanitizeSong(raw);
+        if (!clean) { skipped++; continue; }
+        const dup = songs.find(s => s.titre === clean.titre);
+        if (dup && dup.corps === clean.corps) { skipped++; continue; }
+        clean.id = uid();                       // jamais l'identifiant d'un autre appareil
+        if (dup) clean.titre += ' (importé)';
+        songs.push(clean);
         added++;
       }
       saveSongs();
-      refreshCards();
+      renderList();
       alert(`${added} chant(s) importé(s)` + (skipped ? `, ${skipped} ignoré(s) (doublons ou invalides)` : '') + '.');
     } catch (err) {
       alert('Fichier invalide : import annulé, aucun chant modifié.');
@@ -238,6 +424,12 @@ function openSong(id) {
   renderSong();
   showView('view-song');
 }
+// Retour à la liste là où on l'avait laissée (pas en haut de page).
+function backToList() {
+  pendingListScroll = listScrollY;
+  renderList();
+  showView('view-list');
+}
 
 // Splash screen de lancement (maquette) : plein écran à l'ouverture, disparaît
 // sur « Commencer » ou « Se connecter » (même action : PAS de compte, purement
@@ -268,20 +460,33 @@ function showSplash() {
 }
 
 function renderAccueil() {
-  const profile = Progress.load().profile;
-  const niveau = Progress.levelForXp(profile.xp).level;
+  const { profile, progress } = Progress.load();
+  const lvl = Progress.levelForXp(profile.xp);
+  const serie = Progress.currentStreak(profile.streak, profile.lastDay, Progress.localISO(new Date()));
   const last = loadLastSong();
   const lastSong = last ? getSong(last.id) : null;   // le chant a pu être supprimé
+  const favs = sortedSongs(songs.filter(s => isFav(s.id))).slice(0, 4);
+  // Prochaine étape des leçons : le premier module pas encore terminé.
+  const nextMod = Lecons.MODULES.find(m => (progress.modules[m.id] || 0) < (progress.totals[m.id] || 0)) || null;
+  const nbChants = songs.length;
   document.getElementById('view-accueil').innerHTML = `
     <div class="profile-strip">
       <span class="profile-avatar" aria-hidden="true">${esc(profile.avatar)}</span>
       <span class="profile-name">${esc(profile.prenom)}</span>
-      <span class="badge profile-level">Niveau ${esc(niveau)}</span>
+      <span class="badge profile-level">Niveau ${esc(lvl.level)}</span>
     </div>
     <div class="page-head">
       <h1>Accueil</h1>
       <p class="subtitle">Bon retour ! Reprenez là où vous vous étiez arrêté.</p>
     </div>
+    <ul class="home-stats">
+      <li class="home-stat"><span class="pg-tile-icon pg-tone-orange" aria-hidden="true">${PG_TILE_ICONS.flame}</span>
+        <span class="home-stat-main"><strong>${esc(serie)} ${serie > 1 ? 'jours' : 'jour'}</strong><small>Série en cours</small></span></li>
+      <li class="home-stat"><span class="pg-tile-icon pg-tone-gold" aria-hidden="true">${PG_TILE_ICONS.star}</span>
+        <span class="home-stat-main"><strong>${esc(lvl.intoLevel)} / ${esc(lvl.needed)} XP</strong><small>Vers le niveau ${esc(lvl.level + 1)}</small></span></li>
+      <li class="home-stat"><span class="pg-tile-icon pg-tone-blue" aria-hidden="true">${PG_TILE_ICONS.note}</span>
+        <span class="home-stat-main"><strong>${esc(nbChants)} ${nbChants > 1 ? 'chants' : 'chant'}</strong><small>Dans le recueil</small></span></li>
+    </ul>
     ${lastSong ? `
     <div class="home-section">
       <h2>Reprendre</h2>
@@ -290,6 +495,26 @@ function renderAccueil() {
         <span class="home-card-note">Reprendre le dernier chant ouvert</span>
       </button>
     </div>` : ''}
+    ${favs.length ? `
+    <div class="home-section">
+      <h2>Favoris</h2>
+      <div class="home-grid" id="ac-favs">
+        ${favs.map(s => `<button class="home-card home-card-fav" data-id="${esc(s.id)}">
+          <span class="home-card-title"><span class="home-star" aria-hidden="true">★</span> ${esc(s.titre)}</span>
+          <span class="home-card-note">Tonalité ${esc(keyLabel(s.tonaliteAffichage))}</span>
+        </button>`).join('')}
+      </div>
+    </div>` : ''}
+    <div class="home-section">
+      <h2>Continuer d'apprendre</h2>
+      <button id="ac-lecon" class="home-card">
+        ${nextMod
+          ? `<span class="home-card-title">${esc(nextMod.titre)}</span>
+             <span class="home-card-note">${esc(progress.modules[nextMod.id] || 0)} sur ${esc(progress.totals[nextMod.id] || 0)} · ${esc(nextMod.description)}</span>`
+          : `<span class="home-card-title">Toutes les leçons sont terminées</span>
+             <span class="home-card-note">Bravo ! Rejouez la pratique guidée pour entretenir vos réflexes.</span>`}
+      </button>
+    </div>
     <div class="home-section">
       <h2>Raccourcis</h2>
       <div class="home-grid">
@@ -306,23 +531,68 @@ function renderAccueil() {
   if (lastSong) {
     document.getElementById('ac-resume').addEventListener('click', () => openSong(lastSong.id));
   }
+  const favBox = document.getElementById('ac-favs');
+  if (favBox) {
+    favBox.addEventListener('click', e => {
+      const b = e.target.closest('[data-id]');
+      if (b && getSong(b.dataset.id)) openSong(b.dataset.id);
+    });
+  }
+  document.getElementById('ac-lecon').addEventListener('click', () => openLecon(nextMod ? nextMod.id : 'pratique'));
   document.getElementById('ac-pratique').addEventListener('click', () => { renderPratique(); showView('view-pratique'); });
-  document.getElementById('ac-dict').addEventListener('click', () => { renderChordsPage(); showView('view-chords'); });
+  document.getElementById('ac-dict').addEventListener('click', () => { dictFrom = 'accueil'; renderChordsPage(); showView('view-chords'); });
 }
 
-/* ---------- Vues (implémentées dans les tâches suivantes) ---------- */
+/* ---------- Liste des chants ---------- */
+// Recherche : sans accents ni majuscules, dans le titre, l'auteur, la
+// référence, la catégorie, les tags ET les paroles. Le texte de recherche
+// d'un chant est calculé une fois, puis oublié dès que le chant est modifié.
+const searchCache = new WeakMap();
+function songHaystack(s) {
+  let hay = searchCache.get(s);
+  if (hay === undefined) {
+    hay = Chords.normalizeText([s.titre, s.auteur, s.reference, s.categorie,
+      (s.tags || []).join(' '), Chords.plainLyrics(s.corps)].join('\n'));
+    searchCache.set(s, hay);
+  }
+  return hay;
+}
+function isFav(id) { return settings.favoris.includes(id); }
+function toggleFav(id) {
+  const i = settings.favoris.indexOf(id);
+  if (i === -1) settings.favoris.push(id); else settings.favoris.splice(i, 1);
+  saveSettings();
+  return i === -1;
+}
+function sortedSongs(list) {
+  return list.slice().sort((a, b) => (a.titre || '').localeCompare(b.titre || '', 'fr', { sensitivity: 'base' }));
+}
+function filteredSongs() {
+  const words = Chords.normalizeText(searchQuery).split(/\s+/).filter(Boolean);
+  return sortedSongs(songs.filter(s => {
+    if (listFilter === 'favoris' && !isFav(s.id)) return false;
+    if (listFilter.startsWith('cat:') && s.categorie !== listFilter.slice(4)) return false;
+    return words.every(w => songHaystack(s).includes(w));
+  }));
+}
+
 function cardHTML(s) {
+  const fav = isFav(s.id);
   return `
     <article class="card" data-id="${esc(s.id)}">
       <div class="card-head">
         <h3 class="card-title" data-action="open">${esc(s.titre)}</h3>
-        <span class="badge">${keyLabel(s.tonaliteOrigine)}</span>
+        <span class="card-head-side">
+          <span class="badge">${keyLabel(s.tonaliteOrigine)}</span>
+          <button type="button" class="star-btn${fav ? ' is-on' : ''}" data-action="fav" aria-pressed="${fav}"
+            aria-label="${fav ? 'Retirer des favoris' : 'Ajouter aux favoris'}">${fav ? '★' : '☆'}</button>
+        </span>
       </div>
       ${s.auteur ? `<p class="card-author">${esc(s.auteur)}</p>` : ''}
       <div class="card-meta">
         ${s.bpm ? `<span class="meta">🕐 ${esc(s.bpm)} BPM</span>` : ''}
         ${s.categorie ? `<span class="chip chip-cat">${esc(s.categorie)}</span>` : ''}
-        ${(s.tags || []).map(t => `<span class="chip">${esc(t)}</span>`).join('')}
+        ${(s.tags || []).map(t => `<button type="button" class="chip chip-btn" data-action="tag" data-tag="${esc(t)}">${esc(t)}</button>`).join('')}
       </div>
       <div class="card-actions">
         <button class="btn btn-small" data-action="open">Ouvrir</button>
@@ -333,26 +603,42 @@ function cardHTML(s) {
 }
 
 function refreshCards() {
-  const q = searchQuery.toLowerCase();
-  const list = songs
-    .filter(s => (s.titre + ' ' + (s.auteur || '')).toLowerCase().includes(q))
-    .sort((a, b) => (a.titre || '').localeCompare(b.titre || '', 'fr'));
-  const emptyMsg = songs.length === 0
-    ? '<p class="empty">Aucun chant. Cliquez sur « + Nouveau morceau » pour commencer, ou importez un recueil.</p>'
-    : `<p class="empty">Aucun résultat pour « ${esc(searchQuery)} ».</p>`;
-  document.querySelector('#view-list .cards').innerHTML =
-    list.map(cardHTML).join('') || emptyMsg;
+  const list = filteredSongs();
+  listOrder = list.map(s => s.id);
+  let emptyMsg;
+  if (songs.length === 0) {
+    emptyMsg = '<p class="empty">Aucun chant. Cliquez sur « + Nouveau morceau » pour commencer, ou importez un recueil.</p>';
+  } else if (listFilter === 'favoris' && !searchQuery.trim()) {
+    emptyMsg = '<p class="empty">Aucun favori pour l\'instant. Touchez ☆ sur un chant pour le retrouver ici.</p>';
+  } else {
+    emptyMsg = `<p class="empty">Aucun résultat${searchQuery.trim() ? ` pour « ${esc(searchQuery)} »` : ''}.</p>`;
+  }
+  document.querySelector('#view-list .cards').innerHTML = list.map(cardHTML).join('') || emptyMsg;
+  const count = document.getElementById('list-count');
+  if (count) {
+    const n = list.length, mot = n > 1 ? 'chants' : 'chant';
+    count.textContent = n === songs.length ? `${n} ${mot}` : `${n} ${mot} sur ${songs.length}`;
+  }
 }
 
 function renderList() {
+  const cats = Array.from(new Set(songs.map(s => s.categorie).filter(Boolean)))
+    .sort((a, b) => a.localeCompare(b, 'fr'));
+  if (listFilter.startsWith('cat:') && !cats.includes(listFilter.slice(4))) listFilter = 'tous';
+  const chip = (value, label) =>
+    `<button type="button" class="chip chip-btn filter-chip${listFilter === value ? ' is-on' : ''}" data-filter="${esc(value)}" aria-pressed="${listFilter === value}">${esc(label)}</button>`;
   document.getElementById('view-list').innerHTML = `
     <div class="page-head">
       <h1>Mes Partitions</h1>
       <p class="subtitle">Gérez vos morceaux et accords de piano</p>
     </div>
     <div class="toolbar">
-      <input id="search" type="search" placeholder="Rechercher un morceau…" value="${esc(searchQuery)}">
+      <input id="search" type="search" placeholder="Rechercher un titre, un auteur, des paroles…" value="${esc(searchQuery)}" aria-label="Rechercher un chant">
       <button id="btn-new" class="btn btn-primary">+ Nouveau morceau</button>
+    </div>
+    <div class="filter-row" id="list-filters">
+      ${chip('tous', 'Tous')}${chip('favoris', '★ Favoris')}${cats.length > 1 ? cats.map(c => chip('cat:' + c, c)).join('') : ''}
+      <span class="meta list-count" id="list-count"></span>
     </div>
     <div class="cards"></div>
     <div class="io-bar">
@@ -361,8 +647,20 @@ function renderList() {
       <input id="import-file" type="file" accept=".json,application/json" hidden>
     </div>`;
   refreshCards();
-  document.getElementById('search').addEventListener('input', e => {
+  const searchEl = document.getElementById('search');
+  searchEl.addEventListener('input', e => {
     searchQuery = e.target.value;
+    refreshCards();
+  });
+  document.getElementById('list-filters').addEventListener('click', e => {
+    const b = e.target.closest('[data-filter]');
+    if (!b) return;
+    listFilter = b.dataset.filter;
+    document.querySelectorAll('#list-filters .filter-chip').forEach(c => {
+      const on = c === b;
+      c.classList.toggle('is-on', on);
+      c.setAttribute('aria-pressed', String(on));
+    });
     refreshCards();
   });
   document.getElementById('btn-new').addEventListener('click', () => {
@@ -373,22 +671,34 @@ function renderList() {
   document.querySelector('#view-list .cards').addEventListener('click', e => {
     const btn = e.target.closest('[data-action]');
     if (!btn) return;
-    const id = btn.closest('.card').dataset.id;
+    const card = btn.closest('.card');
+    const id = card.dataset.id;
     const song = getSong(id);
     if (!song) return;
     if (btn.dataset.action === 'open') {
-      currentSongId = id;
-      renderSong();
-      showView('view-song');
+      openSong(id);
     } else if (btn.dataset.action === 'edit') {
       editingId = id;
       renderEditor();
       showView('view-editor');
+    } else if (btn.dataset.action === 'fav') {
+      const on = toggleFav(id);
+      if (listFilter === 'favoris') { refreshCards(); return; }   // le chant sort de la liste
+      btn.classList.toggle('is-on', on);
+      btn.setAttribute('aria-pressed', String(on));
+      btn.setAttribute('aria-label', on ? 'Retirer des favoris' : 'Ajouter aux favoris');
+      btn.textContent = on ? '★' : '☆';
+    } else if (btn.dataset.action === 'tag') {
+      searchQuery = btn.dataset.tag || '';
+      searchEl.value = searchQuery;
+      refreshCards();
+      window.scrollTo(0, 0);
     } else if (btn.dataset.action === 'delete') {
       if (confirm(`Supprimer « ${song.titre} » ?`)) {
         songs = songs.filter(s => s.id !== id);
         saveSongs();
-        refreshCards();
+        if (isFav(id)) toggleFav(id);
+        renderList();
       }
     }
   });
@@ -403,6 +713,7 @@ function renderList() {
 function renderEditor() {
   const s = editingId ? getSong(editingId) : null;
   const t = s || { titre: '', auteur: '', reference: '', categorie: '', bpm: null, tags: [], tonaliteOrigine: 0, corps: '' };
+  edDirty = false;
   const options = Chords.KEYS.map(k =>
     `<option value="${k.pc}"${k.pc === t.tonaliteOrigine ? ' selected' : ''}>${k.label}</option>`).join('');
   document.getElementById('view-editor').innerHTML = `
@@ -426,6 +737,10 @@ function renderEditor() {
       <label>Corps du chant — accords entre crochets : [Sol]À genoux [Do]devant toi — refrain entre {refrain} et {fin}
         <textarea id="ed-corps" rows="14">${esc(t.corps)}</textarea>
       </label>
+      <div class="ed-tools">
+        <button type="button" id="ed-refrain" class="btn btn-small">＋ Refrain</button>
+        <span class="meta">Sélectionnez les lignes du refrain, puis touchez « ＋ Refrain ».</span>
+      </div>
       <h3>Aperçu</h3>
       <div id="ed-preview" class="song-body preview"></div>
       <div class="form-actions">
@@ -451,12 +766,39 @@ function renderEditor() {
     const pos = corpsEl.selectionStart ?? corpsEl.value.length;
     corpsEl.value = corpsEl.value.slice(0, pos) + converted + corpsEl.value.slice(pos);
     document.getElementById('ed-grille').value = '';
+    edDirty = true;
     refresh();
   });
 
-  const backToList = () => { renderList(); showView('view-list'); };
-  document.getElementById('ed-cancel').addEventListener('click', backToList);
-  document.getElementById('ed-back').addEventListener('click', backToList);
+  // « ＋ Refrain » : entoure les lignes sélectionnées de {refrain} … {fin}
+  // (ou pose un refrain vide à l'endroit du curseur).
+  document.getElementById('ed-refrain').addEventListener('click', () => {
+    const v = corpsEl.value;
+    const a = corpsEl.selectionStart ?? v.length, b = corpsEl.selectionEnd ?? a;
+    const start = v.lastIndexOf('\n', a - 1) + 1;
+    let end = v.indexOf('\n', b > a ? b - 1 : b);
+    if (end === -1) end = v.length;
+    const inner = v.slice(start, end);
+    corpsEl.value = v.slice(0, start) + '{refrain}\n' + inner + '\n{fin}' + v.slice(end);
+    const caret = start + '{refrain}\n'.length + (a === b ? 0 : inner.length);
+    corpsEl.focus();
+    corpsEl.setSelectionRange(caret, caret);
+    edDirty = true;
+    refresh();
+  });
+
+  // Toute saisie rend l'éditeur « modifié » : on demande avant de le quitter.
+  const form = document.getElementById('ed-form');
+  form.addEventListener('input', () => { edDirty = true; });
+  form.addEventListener('change', () => { edDirty = true; });
+
+  // Annuler / Retour : vers le chant qu'on modifiait, sinon vers la liste.
+  const leave = () => {
+    if (!confirmLeaveEditor()) return;
+    if (s && getSong(s.id)) openSong(s.id); else backToList();
+  };
+  document.getElementById('ed-cancel').addEventListener('click', leave);
+  document.getElementById('ed-back').addEventListener('click', leave);
 
   document.getElementById('ed-form').addEventListener('submit', e => {
     e.preventDefault();
@@ -477,6 +819,7 @@ function renderEditor() {
       const song = getSong(editingId);
       const keyChanged = song.tonaliteOrigine !== data.tonaliteOrigine;
       Object.assign(song, data);
+      searchCache.delete(song);                 // le texte de recherche a changé
       if (keyChanged) song.tonaliteAffichage = data.tonaliteOrigine;
       currentSongId = song.id;
     } else {
@@ -486,6 +829,7 @@ function renderEditor() {
       Progress.addXp(Progress.XP_EVENTS.songAdded);   // +10 XP par nouveau chant
     }
     saveSongs();
+    edDirty = false;
     renderSong();
     showView('view-song');
   });
@@ -496,14 +840,18 @@ function diagramsHTML(chord, delta, useFlats) {
   const positions = Chords.chordPositions(chord, delta);
   if (!positions) return `<h2 class="diag-name">${esc(name)}</h2><p class="empty">Diagramme non disponible pour cet accord.</p>`;
   // Rappel de la règle des renversements : ce qui les définit, c'est la note À LA BASSE.
-  const HINTS = ['fondamentale à la basse', 'tierce à la basse', 'quinte à la basse', 'septième à la basse'];
+  // Le nom vient de l'intervalle réel (sus4 : quarte, sixte : sixte…).
+  const hint = (i) => {
+    const deg = Chords.bassDegreeName(chord.suffix, i);
+    return deg ? deg + ' à la basse' : '';
+  };
   return `<h2 class="diag-name">${esc(name)}</h2>` + positions.map((p, i) => {
     // Les notes voyagent en JSON dans l'attribut : la délégation de clic les
     // relit sans dépendre de l'ordre de rendu des positions.
     const notes = esc(JSON.stringify(p.notes));
     return `
     <div class="position">
-      <h4>${esc(p.label)}${HINTS[i] ? ` <span class="pos-hint">· ${HINTS[i]}</span>` : ''}</h4>
+      <h4>${esc(p.label)}${hint(i) ? ` <span class="pos-hint">· ${esc(hint(i))}</span>` : ''}</h4>
       <div class="position-body">${Keyboard.render(p.notes, p.fingering, useFlats, Chords.noteName)}${Keyboard.hand(p.fingering)}</div>
       <div class="position-foot">
         <p class="notes-caption">${p.notes.map(n => Chords.noteName(n, useFlats)).join(' - ')}</p>
@@ -545,10 +893,67 @@ function bindAudioDelegation(root) {
   });
 }
 
+/* ---------- Défilement automatique d'un chant ---------- */
+// Le texte monte tout seul à vitesse réglable : le pianiste garde les mains
+// sur le clavier. Une seule lecture à la fois (`scrollRun`), arrêtée en bas
+// de page, au changement d'écran (showView) et à chaque nouveau rendu.
+let scrollRun = null;            // { raf, last, acc }
+function scrollSync() {
+  const on = !!scrollRun;
+  const bar = document.getElementById('sv-scrollbar');
+  if (bar) bar.classList.toggle('hidden', !on);
+  const btn = document.getElementById('sv-scroll');
+  if (btn) { btn.classList.toggle('is-on', on); btn.setAttribute('aria-pressed', String(on)); }
+  const sp = document.getElementById('sv-speed');
+  if (sp) sp.textContent = 'Vitesse ' + (settings.scrollSpeed + 1);
+}
+function scrollStart() {
+  if (scrollRun) return;
+  const doc = document.documentElement;
+  if (window.innerHeight + window.scrollY >= doc.scrollHeight - 1) {
+    prToast('Vous êtes déjà en bas du chant');
+    return;
+  }
+  const run = { raf: 0, last: 0, acc: 0 };
+  const step = (t) => {
+    if (scrollRun !== run) return;
+    // dt borné : un onglet resté en arrière-plan ne provoque pas de saut
+    if (run.last) run.acc += Math.min(0.1, (t - run.last) / 1000) * SCROLL_SPEEDS[settings.scrollSpeed];
+    run.last = t;
+    const whole = Math.floor(run.acc);
+    if (whole >= 1) { window.scrollBy(0, whole); run.acc -= whole; }
+    if (window.innerHeight + window.scrollY >= doc.scrollHeight - 1) { scrollStop(); return; }
+    run.raf = requestAnimationFrame(step);
+  };
+  scrollRun = run;
+  run.raf = requestAnimationFrame(step);
+  scrollSync();
+}
+function scrollStop() {
+  const run = scrollRun;
+  scrollRun = null;
+  if (run) cancelAnimationFrame(run.raf);
+  scrollSync();
+}
+function scrollSetSpeed(i) {
+  settings.scrollSpeed = Math.min(SCROLL_SPEEDS.length - 1, Math.max(0, i));
+  saveSettings();
+  scrollSync();
+}
+
+// Icônes en traits de la barre d'outils d'un chant (24×24, currentColor).
+const SV_IC = {
+  scroll: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 4v15"/><path d="M6.5 13.5 12 19l5.5-5.5"/></svg>',
+  share: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 15V4"/><path d="M7.5 8.5 12 4l4.5 4.5"/><path d="M5 13v5.5h14V13"/></svg>',
+  print: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M7 9V4h10v5"/><rect x="4" y="9" width="16" height="8" rx="2"/><path d="M7 14h10v6H7z"/></svg>',
+  pause: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><rect x="6.5" y="5" width="4" height="14" rx="1.2"/><rect x="13.5" y="5" width="4" height="14" rx="1.2"/></svg>',
+};
+
 function renderSong() {
   const s = getSong(currentSongId);
   if (!s) { renderList(); showView('view-list'); return; }
   saveLastSong(s);
+  scrollStop();                 // le rendu remplace la barre de défilement
   const delta = Chords.mod12(s.tonaliteAffichage - s.tonaliteOrigine);
   const signed = delta > 6 ? delta - 12 : delta;
   const useFlats = Chords.keyUsesFlats(s.tonaliteAffichage);
@@ -557,6 +962,13 @@ function renderSong() {
   // Accords du chant tels qu'ils sont AFFICHÉS (delta et bémols courants) :
   // le bouton n'apparaît que s'il y a de quoi pratiquer.
   const practiceItems = Pratique.songProgression(s.corps, delta, useFlats);
+  const fav = isFav(s.id);
+  // Chant précédent / suivant : dans la liste telle qu'elle était affichée
+  // (recherche, favoris…), sinon dans l'ordre alphabétique du recueil.
+  const order = listOrder.includes(s.id) ? listOrder : sortedSongs(songs).map(x => x.id);
+  const at = order.indexOf(s.id);
+  const prev = at > 0 ? getSong(order[at - 1]) : null;
+  const next = at >= 0 && at < order.length - 1 ? getSong(order[at + 1]) : null;
   document.getElementById('view-song').innerHTML = `
     <button class="btn btn-link" id="btn-back">← Retour</button>
     <div class="song-head">
@@ -571,62 +983,104 @@ function renderSong() {
     <div class="toolbar song-toolbar">
       <label>Tonalité <select id="sv-key">${options}</select></label>
       <span class="transpose">
-        <button id="sv-down" class="btn btn-small" title="Un demi-ton plus bas">▼</button>
+        <button id="sv-down" class="btn btn-small" title="Un demi-ton plus bas" aria-label="Un demi-ton plus bas">▼</button>
         <span class="delta">${signed > 0 ? '+' + signed : signed}</span>
-        <button id="sv-up" class="btn btn-small" title="Un demi-ton plus haut">▲</button>
+        <button id="sv-up" class="btn btn-small" title="Un demi-ton plus haut" aria-label="Un demi-ton plus haut">▲</button>
       </span>
       <span class="fontsize">
-        <button id="sv-smaller" class="btn btn-small">A−</button>
-        <button id="sv-bigger" class="btn btn-small">A+</button>
+        <button id="sv-smaller" class="btn btn-small" aria-label="Texte plus petit">A−</button>
+        <button id="sv-bigger" class="btn btn-small" aria-label="Texte plus grand">A+</button>
       </span>
+    </div>
+    <div class="song-tools">
+      <button type="button" id="sv-fav" class="btn btn-small tool-btn${fav ? ' is-on' : ''}" aria-pressed="${fav}"><span class="tool-star" aria-hidden="true">${fav ? '★' : '☆'}</span> Favori</button>
+      <button type="button" id="sv-scroll" class="btn btn-small tool-btn" aria-pressed="false">${SV_IC.scroll} Défilement</button>
+      <button type="button" id="sv-share" class="btn btn-small tool-btn">${SV_IC.share} Partager</button>
+      <button type="button" id="sv-print" class="btn btn-small tool-btn">${SV_IC.print} Imprimer</button>
     </div>
     ${practiceItems.length ? `<div class="song-actions">
       <button id="sv-practice" class="btn btn-primary">🎹 Pratiquer ces accords</button>
       <span class="meta">${esc(practiceItems.map(it => it.label).join(' · '))}</span>
     </div>` : ''}
     <div id="sv-body" class="song-body" style="font-size:${fontScale}em">${renderBody(s.corps, delta, useFlats, false)}</div>
-    <div id="sv-panel" class="diagram-panel hidden"></div>`;
+    ${prev || next ? `<div class="song-nav">
+      ${prev ? `<button type="button" id="sv-prev" class="btn song-nav-btn"><span class="song-nav-dir">‹ Précédent</span><span class="song-nav-title">${esc(prev.titre)}</span></button>` : '<span></span>'}
+      ${next ? `<button type="button" id="sv-next" class="btn song-nav-btn song-nav-next"><span class="song-nav-dir">Suivant ›</span><span class="song-nav-title">${esc(next.titre)}</span></button>` : '<span></span>'}
+    </div>` : ''}
+    <div id="sv-panel" class="diagram-panel sheet hidden" role="dialog" aria-label="Diagramme de l'accord"></div>
+    <div id="sv-scrollbar" class="scrollbar hidden" role="group" aria-label="Défilement automatique">
+      <button type="button" id="sv-slower" class="pr-mini" aria-label="Défiler moins vite">−</button>
+      <span id="sv-speed" class="scrollbar-speed">Vitesse ${settings.scrollSpeed + 1}</span>
+      <button type="button" id="sv-faster" class="pr-mini" aria-label="Défiler plus vite">+</button>
+      <button type="button" id="sv-scroll-stop" class="pr-mini scrollbar-stop" aria-label="Arrêter le défilement">${SV_IC.pause}</button>
+    </div>`;
 
   const setKey = (pc) => {
     s.tonaliteAffichage = Chords.mod12(pc);
     saveSongs();
     renderSong();
   };
+  const setFont = (v) => {
+    fontScale = Math.min(1.8, Math.max(0.7, Math.round(v * 10) / 10));
+    settings.fontScale = fontScale;          // retenu d'une fois sur l'autre
+    saveSettings();
+    document.getElementById('sv-body').style.fontSize = fontScale + 'em';
+  };
   document.getElementById('sv-key').addEventListener('change', e => setKey(Number(e.target.value)));
   document.getElementById('sv-down').addEventListener('click', () => setKey(s.tonaliteAffichage - 1));
   document.getElementById('sv-up').addEventListener('click', () => setKey(s.tonaliteAffichage + 1));
-  document.getElementById('sv-smaller').addEventListener('click', () => {
-    fontScale = Math.max(0.7, Math.round((fontScale - 0.1) * 10) / 10);
-    document.getElementById('sv-body').style.fontSize = fontScale + 'em';
+  document.getElementById('sv-smaller').addEventListener('click', () => setFont(fontScale - 0.1));
+  document.getElementById('sv-bigger').addEventListener('click', () => setFont(fontScale + 0.1));
+  document.getElementById('sv-fav').addEventListener('click', e => {
+    const on = toggleFav(s.id);
+    const b = e.currentTarget;
+    b.classList.toggle('is-on', on);
+    b.setAttribute('aria-pressed', String(on));
+    b.querySelector('.tool-star').textContent = on ? '★' : '☆';
+    prToast(on ? '★ Ajouté aux favoris' : 'Retiré des favoris');
   });
-  document.getElementById('sv-bigger').addEventListener('click', () => {
-    fontScale = Math.min(1.8, Math.round((fontScale + 0.1) * 10) / 10);
-    document.getElementById('sv-body').style.fontSize = fontScale + 'em';
-  });
+  document.getElementById('sv-scroll').addEventListener('click', () => { if (scrollRun) scrollStop(); else scrollStart(); });
+  document.getElementById('sv-scroll-stop').addEventListener('click', scrollStop);
+  document.getElementById('sv-slower').addEventListener('click', () => scrollSetSpeed(settings.scrollSpeed - 1));
+  document.getElementById('sv-faster').addEventListener('click', () => scrollSetSpeed(settings.scrollSpeed + 1));
+  document.getElementById('sv-share').addEventListener('click', () => shareSong(s));
+  document.getElementById('sv-print').addEventListener('click', () => window.print());
   if (practiceItems.length) {
     document.getElementById('sv-practice').addEventListener('click', () =>
       openPratiqueForSong(s, practiceItems, useFlats));
   }
-  document.getElementById('btn-back').addEventListener('click', () => { renderList(); showView('view-list'); });
+  const goSong = (song) => { openSong(song.id); window.scrollTo(0, 0); };
+  if (prev) document.getElementById('sv-prev').addEventListener('click', () => goSong(prev));
+  if (next) document.getElementById('sv-next').addEventListener('click', () => goSong(next));
+  document.getElementById('btn-back').addEventListener('click', backToList);
   document.getElementById('btn-song-edit').addEventListener('click', () => {
     editingId = s.id;
     renderEditor();
     showView('view-editor');
   });
+  // Clic sur un accord : son diagramme s'ouvre dans un volet en bas d'écran,
+  // sans quitter l'endroit du chant où l'on se trouve.
+  const panel = document.getElementById('sv-panel');
+  const closePanel = () => panel.classList.add('hidden');
   document.getElementById('sv-body').addEventListener('click', e => {
     const el = e.target.closest('.chord[data-chord]');
     if (!el) return;
     const chord = Chords.parseChord(el.dataset.chord);
     if (!chord) return;
-    const panel = document.getElementById('sv-panel');
     panel.innerHTML = `
-      <div class="diag-head"><span></span><button id="sv-panel-close" class="btn btn-small">✕ Fermer</button></div>
+      <div class="diag-head"><span class="meta">Touchez une touche pour l'entendre</span><button id="sv-panel-close" class="btn btn-small">✕ Fermer</button></div>
       ${diagramsHTML(chord, delta, useFlats)}`;
     panel.classList.remove('hidden');
-    document.getElementById('sv-panel-close').addEventListener('click', () => panel.classList.add('hidden'));
-    panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    panel.scrollTop = 0;
+    document.getElementById('sv-panel-close').addEventListener('click', closePanel);
   });
 }
+// Échap ferme le volet de diagramme d'un chant.
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  const panel = document.getElementById('sv-panel');
+  if (panel) panel.classList.add('hidden');
+});
 
 const DICT_SUFFIXES = [
   ['', 'Majeur'], ['m', 'Mineur'], ['7', '7'], ['m7', 'm7'], ['maj7', 'maj7'],
@@ -642,7 +1096,7 @@ function renderChordsPage() {
     `<button class="btn btn-small suf-btn${suf === dictSuffix ? ' active' : ''}" data-suffix="${suf}">${label}</button>`).join('');
   const useFlats = Chords.keyUsesFlats(dictRoot);
   document.getElementById('view-chords').innerHTML = `
-    <button class="btn btn-link" id="ch-back">← Leçons</button>
+    <button class="btn btn-link" id="ch-back">${dictFrom === 'lecons' ? '← Accords' : '← Accueil'}</button>
     <div class="page-head">
       <h1>Dictionnaire d'accords</h1>
       <p class="subtitle">Choisissez un accord pour voir comment le jouer</p>
@@ -652,10 +1106,11 @@ function renderChordsPage() {
       <div class="picker-row">${sufBtns}</div>
     </div>
     <div class="diagram-panel">${diagramsHTML({ root: dictRoot, suffix: dictSuffix, bass: null }, 0, useFlats)}</div>`;
-  // Le dictionnaire appartient à l'onglet Leçons (VIEW_TAB) : son retour y ramène.
+  // Retour là d'où l'on vient : le module Accords des Leçons (resté ouvert)
+  // ou l'accueil.
   document.getElementById('ch-back').addEventListener('click', () => {
-    renderLecons();
-    showView('view-lecons');
+    if (dictFrom === 'lecons') { lgRender(); showView('view-lecons'); }
+    else { renderAccueil(); showView('view-accueil'); }
   });
   document.querySelectorAll('#view-chords .root-btn').forEach(b =>
     b.addEventListener('click', () => { dictRoot = Number(b.dataset.root); renderChordsPage(); }));
@@ -674,22 +1129,47 @@ function renderChordsPage() {
    changement de vue) passe par prStop(). Aucun métronome, aucun timer et
    aucune session d'XP ne peuvent donc survivre à la disparition de l'écran.
    ========================================================================= */
-const PR_BEATS = 4;                        // temps par mesure (un accord par mesure)
+const PR_BEATS_CHOICES = [2, 3, 4, 6];     // temps par mesure proposés (un accord par mesure)
 const PR_BPM_MIN = 40, PR_BPM_MAX = 200, PR_BPM_STEP = 4;
 const PR_SESSION_BARS = 4;                 // mesures minimales pour valider une session
 const PR_TOAST_MS = 2600;
 
-// État de l'écran — mémoire de session : rien n'est persisté.
+// État de l'écran. Les réglages (progression, tonalité, tempo, mesure, options)
+// sont retenus d'une fois sur l'autre dans les réglages de l'appareil.
 const pr = {
   presetId: 'pop',
   keyPc: 0,
   bpm: 80,
+  beats: 4,         // temps par mesure
   mainGauche: false,
   arpege: false,
+  clic: true,       // clic du métronome audible
+  decompte: false,  // une mesure de décompte avant le premier accord
+  options: false,   // panneau d'options (⋮) ouvert
   chant: null,      // progression venue d'un chant : { titre, items, keyPc, useFlats }
   index: 0,         // accord courant dans la progression
 };
-let prRun = null;          // lecture en cours : { metro, bars, startedMs }
+const prClampBpm = (n) => Math.min(PR_BPM_MAX, Math.max(PR_BPM_MIN, Math.round(n / PR_BPM_STEP) * PR_BPM_STEP));
+(function prRestore() {
+  const o = settings.pr || {};
+  if (typeof o.presetId === 'string' && Pratique.presetById(o.presetId)) pr.presetId = o.presetId;
+  if (Number.isInteger(o.keyPc)) pr.keyPc = Chords.mod12(o.keyPc);
+  if (Number.isFinite(o.bpm)) pr.bpm = prClampBpm(o.bpm);
+  if (PR_BEATS_CHOICES.includes(o.beats)) pr.beats = o.beats;
+  for (const k of ['mainGauche', 'arpege', 'clic', 'decompte']) {
+    if (typeof o[k] === 'boolean') pr[k] = o[k];
+  }
+})();
+function prPersist() {
+  settings.pr = {
+    // « accords d'un chant » n'est pas une présélection : on garde la dernière vraie
+    presetId: pr.presetId === 'chant' ? ((settings.pr && settings.pr.presetId) || 'pop') : pr.presetId,
+    keyPc: pr.keyPc, bpm: pr.bpm, beats: pr.beats,
+    mainGauche: pr.mainGauche, arpege: pr.arpege, clic: pr.clic, decompte: pr.decompte,
+  };
+  saveSettings();
+}
+let prRun = null;          // lecture en cours : { metro, bars, startedMs, countIn }
 let prToastTimer = null;   // un seul timer de toast, toujours remplacé
 
 function prItems() {
@@ -793,7 +1273,7 @@ function prSyncPlay() {
 /* ---------- Son ---------- */
 function prPlayCurrent(it) {
   if (typeof PianoAudio === 'undefined' || !it) return;
-  const bar = PR_BEATS * 60 / pr.bpm;                       // durée d'une mesure (s)
+  const bar = pr.beats * 60 / pr.bpm;                       // durée d'une mesure (s)
   const duration = Math.min(2.6, Math.max(0.4, bar * 0.95));
   PianoAudio.playChord(it.notes, {
     mode: pr.arpege ? 'arpege' : 'bloc',
@@ -808,11 +1288,23 @@ function prPlayCurrent(it) {
 }
 
 /* ---------- Lecture ---------- */
+// Ligne d'état au-dessus des accords : « Progression en cours » ou le décompte.
+function prSetStatus(text) {
+  const el = document.getElementById('pr-status');
+  if (el) el.textContent = text;
+}
 function prOnBeat(beatIndex, barBeat) {
+  const lead = prRun ? prRun.countIn : 0;        // temps de décompte avant le 1er accord
+  if (beatIndex < lead) {
+    prSetStatus('Décompte… ' + (lead - beatIndex));
+    prSetBeat(barBeat);
+    return;
+  }
   if (barBeat === 0) {
+    if (beatIndex === lead) prSetStatus('Progression en cours');
     const items = prItems();
     if (items.length) {
-      pr.index = Math.floor(beatIndex / PR_BEATS) % items.length;
+      pr.index = Math.floor((beatIndex - lead) / pr.beats) % items.length;
       prRefreshCurrent();
       prPlayCurrent(items[pr.index]);
     }
@@ -826,10 +1318,16 @@ function prPlay() {
   const items = prItems();
   if (!items.length) return;
   pr.index = 0;
-  const metro = PianoAudio.createMetronome({ bpm: pr.bpm, beatsPerBar: PR_BEATS, onBeat: prOnBeat });
+  prRefreshCurrent();
+  const countIn = pr.decompte ? pr.beats : 0;     // une mesure entière : les temps forts restent alignés
+  const metro = PianoAudio.createMetronome({
+    bpm: pr.bpm, beatsPerBar: pr.beats, onBeat: prOnBeat,
+    // clic coupé : le décompte, lui, s'entend toujours (sinon il ne sert à rien)
+    shouldClick: (i) => pr.clic || i < countIn,
+  });
   metro.start();
   if (!metro.running) { metro.stop(); return; }   // sans Web Audio : on reste à l'arrêt
-  prRun = { metro, bars: 0, startedMs: Date.now() };
+  prRun = { metro, bars: 0, startedMs: Date.now(), countIn };
   prSyncPlay();
 }
 
@@ -842,13 +1340,15 @@ function prStop() {
   }
   prSyncPlay();
   prSetBeat(-1);                   // aucun point allumé
+  prSetStatus('Progression en cours');
 }
 
 // Session validée à partir de 4 mesures jouées : +20 XP, série du jour, temps cumulé.
 function prFinishSession(run) {
   if (!run || run.bars < PR_SESSION_BARS) return;
   const minutes = Math.max(1, Math.round((Date.now() - run.startedMs) / 60000));
-  const state = Progress.practiceDone(minutes, new Date().toISOString().slice(0, 10));
+  // date LOCALE : une pratique du soir compte pour le jour où elle a lieu
+  const state = Progress.practiceDone(minutes, Progress.localISO(new Date()));
   prToast(`+${Progress.XP_EVENTS.practiceSession} XP · série ${state.profile.streak} j`);
 }
 
@@ -873,16 +1373,17 @@ function prToast(text) {
 
 /* ---------- Réglages ---------- */
 function prSetBpm(n) {
-  const stepped = Math.round(n / PR_BPM_STEP) * PR_BPM_STEP;
-  pr.bpm = Math.min(PR_BPM_MAX, Math.max(PR_BPM_MIN, stepped));
+  pr.bpm = prClampBpm(n);
   const out = document.getElementById('pr-bpm');
   if (out) out.textContent = String(pr.bpm);
   if (prRun) prRun.metro.setBpm(pr.bpm);      // le tempo change sans couper la lecture
+  prPersist();
 }
 function prToggleOption(field, btn) {
   pr[field] = !pr[field];
   btn.classList.toggle('active', pr[field]);
   btn.setAttribute('aria-pressed', String(pr[field]));
+  prPersist();
 }
 
 /* ---------- Rendu de l'écran ---------- */
@@ -910,7 +1411,23 @@ function renderPratique() {
     <div class="pr-top">
       <button type="button" id="pr-back" class="pr-iconbtn" aria-label="Retour à l'accueil">${PR_IC.back}</button>
       <h1>Pratique</h1>
-      <span class="pr-dots" aria-hidden="true">⋮</span>
+      <button type="button" id="pr-menu" class="pr-dots" aria-label="Options de pratique"
+        aria-expanded="${pr.options}" aria-controls="pr-options">⋮</button>
+    </div>
+    <div id="pr-options" class="pr-options${pr.options ? '' : ' hidden'}">
+      <div class="pr-opt-row">
+        <span class="pr-opt-label">Temps par mesure</span>
+        <span class="pr-opt-choices" id="pr-opt-beats">${PR_BEATS_CHOICES.map(n =>
+          `<button type="button" class="pr-toggle pr-opt-n${n === pr.beats ? ' active' : ''}" data-beats="${n}" aria-pressed="${n === pr.beats}">${n}</button>`).join('')}</span>
+      </div>
+      <div class="pr-opt-row">
+        <span class="pr-opt-label">Clic du métronome</span>
+        <button type="button" id="pr-opt-clic" class="pr-toggle${pr.clic ? ' active' : ''}" aria-pressed="${pr.clic}">${pr.clic ? 'Activé' : 'Coupé'}</button>
+      </div>
+      <div class="pr-opt-row">
+        <span class="pr-opt-label">Décompte d'une mesure avant de démarrer</span>
+        <button type="button" id="pr-opt-decompte" class="pr-toggle${pr.decompte ? ' active' : ''}" aria-pressed="${pr.decompte}">${pr.decompte ? 'Activé' : 'Coupé'}</button>
+      </div>
     </div>
     <div class="toolbar pr-pickers">
       <label>Progression <select id="pr-preset">${presetOptions}</select></label>
@@ -919,7 +1436,7 @@ function renderPratique() {
     <p class="pr-desc">${esc(desc)}</p>
     <div id="pr-segs" class="pr-segs" aria-hidden="true">${items.map((it, i) =>
       `<span class="pr-seg${i <= pr.index ? ' is-done' : ''}"></span>`).join('')}</div>
-    <p class="pr-count-line"><span>Progression en cours</span><span id="pr-count">${items.length ? (pr.index + 1) + ' / ' + items.length : '0 / 0'}</span></p>
+    <p class="pr-count-line"><span id="pr-status">Progression en cours</span><span id="pr-count">${items.length ? (pr.index + 1) + ' / ' + items.length : '0 / 0'}</span></p>
     <div id="pr-chips" class="pr-chips">${items.map((it, i) =>
       `<button type="button" class="pr-chip${i === pr.index ? ' is-current' : ''}"${i === pr.index ? ' aria-current="true"' : ''} data-i="${i}">${esc(it.label)}</button>`).join('')}</div>
     <div class="pr-stage">
@@ -936,12 +1453,12 @@ function renderPratique() {
     <div class="pr-consigne">
       <div class="pr-consigne-main">
         <p class="pr-consigne-title">Jouez cet accord</p>
-        <p class="pr-consigne-note">Maintenez les touches jusqu'à ce que toutes soient illuminées.</p>
+        <p class="pr-consigne-note">Jouez-le sur votre piano, puis validez pour passer à l'accord suivant.</p>
       </div>
-      <span class="pr-check" aria-hidden="true">${PR_IC.check}</span>
+      <button type="button" id="pr-done" class="pr-check" aria-label="Accord joué : passer au suivant">${PR_IC.check}</button>
     </div>
     <div class="pr-panel">
-      <div id="pr-beats" class="pr-beats" aria-hidden="true">${'<span class="pr-beat"></span>'.repeat(PR_BEATS)}</div>
+      <div id="pr-beats" class="pr-beats" aria-hidden="true">${'<span class="pr-beat"></span>'.repeat(pr.beats)}</div>
       <div class="pr-transport">
         <div class="pr-tile pr-bpmtile">
           <button type="button" id="pr-bpm-down" class="pr-mini" aria-label="Ralentir de 4 BPM">−</button>
@@ -974,13 +1491,37 @@ function renderPratique() {
   document.getElementById('pr-preset').addEventListener('change', e => {
     pr.presetId = e.target.value;
     pr.index = 0;
+    prPersist();
     renderPratique();
   });
   document.getElementById('pr-key').addEventListener('change', e => {
     pr.keyPc = Chords.mod12(Number(e.target.value));
     pr.index = 0;
+    prPersist();
     renderPratique();
   });
+  // ⋮ : options de pratique (mesure, clic, décompte)
+  document.getElementById('pr-menu').addEventListener('click', e => {
+    pr.options = !pr.options;
+    document.getElementById('pr-options').classList.toggle('hidden', !pr.options);
+    e.currentTarget.setAttribute('aria-expanded', String(pr.options));
+  });
+  document.getElementById('pr-opt-beats').addEventListener('click', e => {
+    const b = e.target.closest('[data-beats]');
+    const n = b ? Number(b.dataset.beats) : NaN;
+    if (!PR_BEATS_CHOICES.includes(n) || n === pr.beats) return;
+    pr.beats = n;
+    prPersist();
+    renderPratique();                 // arrête la lecture et redessine les temps
+  });
+  const onOff = (id, field) => document.getElementById(id).addEventListener('click', e => {
+    prToggleOption(field, e.currentTarget);
+    e.currentTarget.textContent = pr[field] ? 'Activé' : 'Coupé';
+  });
+  onOff('pr-opt-clic', 'clic');           // pris en compte tout de suite, même en lecture
+  onOff('pr-opt-decompte', 'decompte');   // pris en compte au prochain démarrage
+  // ✓ : « j'ai joué cet accord » → accord suivant
+  document.getElementById('pr-done').addEventListener('click', () => prStep(1));
   document.getElementById('pr-chips').addEventListener('click', e => {
     const chip = e.target.closest('.pr-chip');
     if (!chip) return;
@@ -1002,6 +1543,7 @@ function renderPratique() {
 // transposés et nommés comme ils sont affichés dans le chant.
 function openPratiqueForSong(song, items, useFlats) {
   pr.chant = { titre: song.titre, items, keyPc: Chords.mod12(song.tonaliteAffichage), useFlats };
+  if (Number.isFinite(song.bpm) && song.bpm > 0) pr.bpm = prClampBpm(song.bpm);   // le tempo noté sur le chant
   pr.presetId = 'chant';
   pr.keyPc = Chords.mod12(song.tonaliteAffichage);   // si on repasse à une présélection
   pr.index = 0;
@@ -1032,19 +1574,17 @@ function openPratiquePreset(presetId, keyPc) {
    est le seul point de sortie — appelé par showView (changement de vue) et
    par lgRender (re-render). Rien ne peut survivre à la disparition de l'écran.
 
-   Modèle de progression assumé : progress.js compte un NOMBRE d'items faits,
-   pas un identifiant par item. Les items d'une liste sont donc considérés
-   « faits » du haut vers le bas (les `done` premiers), et « ✔ Fait » avance
-   simplement le compteur. C'est une approximation : marquer le 5e item alors
-   que le compteur vaut 0 cochera visuellement le 1er. Acceptée telle quelle —
-   les parcours sont pensés pour être suivis dans l'ordre.
+   Modèle de progression : progress.js retient QUELS items sont faits (leurs
+   indices). « ✔ Fait » coche donc exactement l'item touché, dans n'importe
+   quel ordre ; les anciennes sauvegardes (simple compteur) sont converties
+   en cochant les premiers items, comme elles s'affichaient avant.
    ========================================================================= */
 const LG_CHORD_GAP = 0.6;      // secondes entre deux accords d'une écoute
 const LG_RH_BARS = 2;          // mesures jouées par un motif de rythme
 const LG_ERR_MS = 300;         // durée du marquage rouge d'une fausse touche
 const LG_WIN_MS = 750;         // glow de succès avant de passer à l'exercice suivant
 
-const lg = { module: null, won: false };
+const lg = { module: null, won: false, replay: null };   // replay : indice de révision libre (null = parcours normal)
 let lgVoices = [];             // voix d'accords programmées (écoute d'une progression)
 let lgMetro = null;            // métronome d'un motif de rythme
 let lgTimers = [];             // arrêts automatiques, effacement d'erreur, succès
@@ -1076,7 +1616,7 @@ function lgStop() {
 /* ---------- Fragments partagés ---------- */
 function lgCounts(moduleId) {
   const g = Progress.load().progress;
-  return { done: g.modules[moduleId] || 0, total: g.totals[moduleId] || 0 };
+  return { done: g.modules[moduleId] || 0, total: g.totals[moduleId] || 0, faits: g.faits[moduleId] || [] };
 }
 function lgBarHTML(done, total) {
   const pct = total > 0 ? Math.min(100, Math.round(done * 100 / total)) : 0;
@@ -1194,9 +1734,9 @@ function lgHomeHTML() {
 
 /* ---------- Module Accords ---------- */
 function lgAccordsHTML(mod) {
-  const { done, total } = lgCounts(mod.id);
+  const { done, total, faits } = lgCounts(mod.id);
   const items = Lecons.ACCORDS_ITEMS.map((it, i) => {
-    const isDone = i < done;
+    const isDone = faits.includes(i);
     const chord = { root: it.root, suffix: it.suffix, bass: null };
     const nom = Chords.renderChord(chord, 0, Chords.keyUsesFlats(it.root));
     return `
@@ -1217,9 +1757,9 @@ function lgAccordsHTML(mod) {
 
 /* ---------- Module Progressions ---------- */
 function lgProgressionsHTML(mod) {
-  const { done, total } = lgCounts(mod.id);
+  const { done, total, faits } = lgCounts(mod.id);
   const items = Lecons.PROGRESSIONS_ITEMS.map((it, i) => {
-    const isDone = i < done;
+    const isDone = faits.includes(i);
     const chips = Pratique.buildProgression(it.presetId, it.keyPc)
       .map(p => `<span class="chip">${esc(p.label)}</span>`).join('');
     return `
@@ -1242,9 +1782,9 @@ function lgProgressionsHTML(mod) {
 
 /* ---------- Module Rythmes ---------- */
 function lgRythmesHTML(mod) {
-  const { done, total } = lgCounts(mod.id);
+  const { done, total, faits } = lgCounts(mod.id);
   const items = Lecons.RYTHMES_ITEMS.map((it, i) => {
-    const isDone = i < done;
+    const isDone = faits.includes(i);
     const dots = it.mesures
       .map(a => `<span class="lg-beat lg-a${esc(a)}"></span>`).join('');
     return `
@@ -1267,10 +1807,16 @@ function lgRythmesHTML(mod) {
 }
 
 /* ---------- Module Pratique guidée ---------- */
-// L'exercice courant est le premier non fait : le compteur du module EST
-// l'index de progression du jeu.
+// L'exercice courant est le premier pas encore fait. Une fois le module
+// terminé, la « révision » (lg.replay) rejoue les 10 exercices librement,
+// sans rien créditer de plus.
+function lgGameIndex() {
+  if (lg.replay !== null) return lg.replay;
+  return Progress.nextItem(Progress.load().progress, 'pratique');
+}
 function lgGameItem() {
-  return Lecons.PRATIQUE_ITEMS[lgCounts('pratique').done] || null;
+  const i = lgGameIndex();
+  return i >= 0 ? Lecons.PRATIQUE_ITEMS[i] || null : null;
 }
 function lgGameExpected(item) {
   const positions = Chords.chordPositions({ root: item.root, suffix: item.suffix, bass: null }, 0);
@@ -1282,11 +1828,17 @@ function lgPratiqueHTML(mod) {
   const { done, total } = lgCounts(mod.id);
   const head = lgHeadHTML(mod, done, total);
   const item = lgGameItem();
-  if (!item) return head + lgFullHTML(done, total);
+  if (!item) {
+    return head + lgFullHTML(done, total) + `
+      <div class="lg-game-actions lg-replay">
+        <button type="button" class="btn" id="lg-replay">↺ Rejouer les exercices</button>
+      </div>`;
+  }
   const useFlats = Chords.keyUsesFlats(item.root);
   const chord = { root: item.root, suffix: item.suffix, bass: null };
   const expected = lgGameExpected(item);
   const noms = expected.map(n => Chords.noteName(n % 12, useFlats)).join(' – ');
+  const rang = lgGameIndex() + 1;
   return head + `
     <div class="lg-game" id="lg-game">
       <span class="lg-game-label">Jouez cet accord</span>
@@ -1294,11 +1846,13 @@ function lgPratiqueHTML(mod) {
       <p class="lg-game-pos">${esc(noms)}</p>
       <p class="lg-game-consigne">${esc(item.consigne)}</p>
       <div class="lg-kbd" id="lg-kbd">${Keyboard.render([], null, useFlats, Chords.noteName)}</div>
-      <p class="lg-hint">Maintenez les touches jusqu'à ce que toutes soient illuminées (${esc(expected.length)} touches).</p>
+      <p class="lg-hint" id="lg-hint">Touchez les ${esc(expected.length)} touches de l'accord, de la plus grave à la plus aiguë. Une touche juste s'allume en bleu.</p>
       <div class="lg-game-actions">
+        <button type="button" class="btn" id="lg-hear">▶ Écouter l'accord</button>
         <button type="button" class="btn" id="lg-reset">↺ Réinitialiser</button>
+        ${lg.replay !== null ? '<button type="button" class="btn" id="lg-quit">Quitter la révision</button>' : ''}
       </div>
-      <p class="lg-game-step">Exercice ${esc(done + 1)} sur ${esc(total)}</p>
+      <p class="lg-game-step">${lg.replay !== null ? 'Révision' : 'Exercice'} ${esc(rang)} sur ${esc(total)}</p>
     </div>`;
 }
 
@@ -1330,6 +1884,10 @@ function lgMarkKey(path, state) {
   path.classList.add('lg-sel');
 }
 
+// Validation par la FORME de l'accord, pas par l'octave : Do – Mi – Sol est
+// juste dans la 1re comme dans la 2e octave du clavier. Une note étrangère à
+// l'accord clignote en rouge ; les bonnes notes posées dans un autre ordre
+// (mauvais renversement) reçoivent un indice au lieu d'un échec muet.
 function lgOnKeyClick(e) {
   const key = e.target.closest('[data-note]');
   if (!key) return;
@@ -1339,7 +1897,9 @@ function lgOnKeyClick(e) {
   const item = lgGameItem();
   if (!item) return;
   const expected = lgGameExpected(item);
-  if (!expected.includes(note)) {
+  if (!expected.length) return;
+  const pcs = new Set(expected.map(n => n % 12));
+  if (!pcs.has(note % 12)) {
     lgMarkKey(key, 'err');
     lgTimers.push(setTimeout(() => lgMarkKey(key, 'none'), LG_ERR_MS));
     return;
@@ -1347,16 +1907,39 @@ function lgOnKeyClick(e) {
   if (lgPicked.has(note)) { lgPicked.delete(note); lgMarkKey(key, 'none'); return; }
   lgPicked.add(note);
   lgMarkKey(key, 'sel');
-  if (expected.every(n => lgPicked.has(n))) lgGameWin();
+  if (lgPicked.size < expected.length) return;
+  const sel = Array.from(lgPicked).sort((a, b) => a - b);
+  const sameShape = sel.length === expected.length
+    && sel[0] % 12 === expected[0] % 12
+    && sel.every((n, i) => n - sel[0] === expected[i] - expected[0]);
+  if (sameShape) { lgGameWin(expected); return; }
+  const hint = document.getElementById('lg-hint');
+  if (hint) {
+    const useFlats = Chords.keyUsesFlats(item.root);
+    const noms = expected.map(n => Chords.noteName(n % 12, useFlats));
+    hint.textContent = `Presque ! Dans cette position, la note la plus grave est ${noms[0]} : `
+      + `${noms.join(' – ')}, côte à côte, sans doubler de note. Touchez une touche bleue pour l'enlever.`;
+    hint.classList.add('is-warn');
+  }
 }
 
-function lgGameWin() {
+function lgGameWin(expected) {
   lg.won = true;
   const stage = document.getElementById('lg-game');
   if (stage) stage.classList.add('is-win');
-  const r = Progress.completeItem('pratique');
-  prToast('✔ Bien joué !' + (r.moduleComplete
-    ? ` · module terminé, +${Progress.XP_EVENTS.lessonDone} XP` : ''));
+  if (typeof PianoAudio !== 'undefined' && Array.isArray(expected)) {
+    PianoAudio.playChord(expected, { mode: 'bloc', when: 0.12 });     // l'accord réussi s'entend
+  }
+  if (lg.replay !== null) {
+    lg.replay += 1;
+    const fini = lg.replay >= Lecons.PRATIQUE_ITEMS.length;
+    if (fini) lg.replay = null;
+    prToast(fini ? '✔ Révision terminée, bravo !' : '✔ Bien joué !');
+  } else {
+    const r = Progress.completeItem('pratique', lgGameIndex());
+    prToast('✔ Bien joué !' + (r.moduleComplete
+      ? ` · module terminé, +${Progress.XP_EVENTS.lessonDone} XP` : ''));
+  }
   // Le passage à l'exercice suivant attend la fin du glow ; si l'écran est
   // quitté d'ici là, lgStop() a déjà annulé ce timer.
   lgTimers.push(setTimeout(() => { if (lg.module === 'pratique') lgRender(); }, LG_WIN_MS));
@@ -1423,7 +2006,7 @@ function lgOnListClick(e) {
   if (!Number.isInteger(i)) return;
   switch (btn.dataset.act) {
     case 'fait': {
-      const r = Progress.completeItem(lg.module);
+      const r = Progress.completeItem(lg.module, i);
       if (r.moduleComplete) {
         prToast(`✔ Module terminé · +${Progress.XP_EVENTS.lessonDone} XP`);
       }
@@ -1435,6 +2018,7 @@ function lgOnListClick(e) {
       if (!it) return;
       dictRoot = Chords.mod12(it.root);
       dictSuffix = it.suffix;
+      dictFrom = 'lecons';
       renderChordsPage();
       showView('view-chords');       // showView → lgStop() : plus rien ne sonne
       return;
@@ -1465,14 +2049,17 @@ function lgRender() {
   else root.innerHTML = lgPratiqueHTML(mod);
 
   const back = document.getElementById('lg-back');
-  if (back) back.addEventListener('click', () => { lg.module = null; lgRender(); });
+  if (back) back.addEventListener('click', () => { lg.module = null; lg.replay = null; lgRender(); window.scrollTo(0, 0); histPush(); });
   const cards = root.querySelector('.lg-modules');
   if (cards) {
     cards.addEventListener('click', e => {
       const card = e.target.closest('.lg-card');
       if (!card) return;
       lg.module = card.dataset.module;     // valeur inconnue → lgRender rend l'accueil
+      lg.replay = null;
       lgRender();
+      window.scrollTo(0, 0);
+      histPush();
     });
   }
   const list = root.querySelector('.lg-list');
@@ -1481,12 +2068,29 @@ function lgRender() {
   if (kbd) kbd.addEventListener('click', lgOnKeyClick);
   const reset = document.getElementById('lg-reset');
   if (reset) reset.addEventListener('click', lgRender);
+  const hear = document.getElementById('lg-hear');
+  if (hear) hear.addEventListener('click', () => {
+    const item = lgGameItem();
+    if (item && typeof PianoAudio !== 'undefined') PianoAudio.playChord(lgGameExpected(item), { mode: 'arpege', gap: 0.22 });
+  });
+  const replay = document.getElementById('lg-replay');
+  if (replay) replay.addEventListener('click', () => { lg.replay = 0; lgRender(); });
+  const quit = document.getElementById('lg-quit');
+  if (quit) quit.addEventListener('click', () => { lg.replay = null; lgRender(); });
 }
 
 // Entrée par l'onglet : on repart toujours de l'accueil des modules.
 function renderLecons() {
   lg.module = null;
+  lg.replay = null;
   lgRender();
+}
+// Ouvre directement un module (carte « Continuer » de l'accueil).
+function openLecon(moduleId) {
+  lg.module = moduleId;
+  lg.replay = null;
+  lgRender();
+  showView('view-lecons');
 }
 
 /* =========================================================================
@@ -1507,6 +2111,7 @@ const PG_MODULE_ORDER = ['accords', 'rythmes', 'progressions', 'pratique'];
 
 let pgEdit = false;          // carte profil en mode édition
 let pgAvatarDraft = null;    // avatar choisi pendant l'édition (null = celui du profil)
+const pgMore = { apercu: false, badges: false };   // sections dépliées par « Voir tout »
 
 // « 45 min » sous l'heure, « 1h 24 » au-delà.
 function pgMinutesLabel(min) {
@@ -1539,10 +2144,12 @@ function pgTileHTML(iconKey, tone, valeur, libelle) {
     </li>`;
 }
 
-// En-tête de section avec, à droite, un « Voir tout » décoratif (maquette).
-function pgSectionHead(titre) {
+// En-tête de section avec, à droite, le « Voir tout » de la maquette — un
+// vrai bouton : il déplie le détail de la section (ou ouvre les Leçons).
+function pgSectionHead(titre, action, ouvert) {
   return `<div class="pg-sechead"><h2>${esc(titre)}</h2>` +
-    '<span class="pg-seeall" aria-hidden="true">Voir tout</span></div>';
+    `<button type="button" class="pg-seeall" data-seeall="${esc(action)}"` +
+    `${ouvert === undefined ? '' : ` aria-expanded="${ouvert}"`}>${ouvert ? 'Réduire' : 'Voir tout'}</button></div>`;
 }
 
 function pgProfileHTML(profile, lvl) {
@@ -1581,6 +2188,7 @@ function pgEditHTML(profile) {
         <button type="submit" class="btn btn-primary">Enregistrer</button>
         <button type="button" class="btn" id="pg-cancel">Annuler</button>
       </div>
+      <button type="button" class="btn btn-link btn-danger pg-reset" id="pg-reset">Remettre mes progrès à zéro</button>
     </form>`;
 }
 
@@ -1655,7 +2263,7 @@ function pgBadgesHTML(earned) {
     const on = earned.includes(b.id);
     const tone = PG_BADGE_TONE[b.id] || 'blue';
     return `
-      <li class="pg-badge${on ? ' is-earned' : ' is-locked'}" title="${esc(b.titre + ' — ' + b.description)}">
+      <li class="pg-badge${on ? ' is-earned' : ' is-locked'}" data-badge="${esc(b.id)}" title="${esc(b.titre + ' — ' + b.description)}">
         <span class="pg-hex${on ? ' pg-ring-' + esc(tone) : ''}" aria-hidden="true"><span class="pg-hex-in">${pgBadgeIconSVG(b.id, on)}</span></span>
         <span class="pg-badge-label">${esc(b.titre)}</span>
         <span class="pg-sr">${on ? 'Gagné' : 'Verrouillé'} — ${esc(b.description)}</span>
@@ -1683,6 +2291,9 @@ function pgRender() {
   const { profile, progress } = Progress.load();
   const lvl = Progress.levelForXp(profile.xp);
   const earned = Progress.earnedBadges(profile, progress);
+  // série telle qu'elle vaut AUJOURD'HUI (0 si un jour a été manqué)
+  const serie = Progress.currentStreak(profile.streak, profile.lastDay, Progress.localISO(new Date()));
+  const nbFavs = songs.filter(s => isFav(s.id)).length;
   const modules = PG_MODULE_ORDER.map(id => {
     const meta = pgModuleMeta(id);
     return `
@@ -1702,23 +2313,64 @@ function pgRender() {
     </div>
     ${pgEdit ? pgEditHTML(profile) : pgProfileHTML(profile, lvl)}
     <div class="pg-section">
-      ${pgSectionHead('Aperçu')}
+      ${pgSectionHead('Aperçu', 'apercu', pgMore.apercu)}
       <ul class="pg-tiles">
         ${pgTileHTML('note', 'blue', progress.lecons, 'Leçons terminées')}
         ${pgTileHTML('clock', 'blue', pgMinutesLabel(progress.tempsPratiqueMin), 'Temps de pratique')}
-        ${pgTileHTML('flame', 'orange', profile.streak, 'Série actuelle (jours)')}
+        ${pgTileHTML('flame', 'orange', serie, 'Série actuelle (jours)')}
         ${pgTileHTML('star', 'gold', earned.length, 'Objectifs atteints')}
       </ul>
+      ${pgMore.apercu ? `<dl class="pg-details">
+        <div><dt>Points d'expérience au total</dt><dd>${esc(profile.xp)} XP</dd></div>
+        <div><dt>Prochain niveau</dt><dd>encore ${esc(lvl.needed - lvl.intoLevel)} XP</dd></div>
+        <div><dt>Meilleure série</dt><dd>${esc(profile.bestStreak)} ${profile.bestStreak > 1 ? 'jours' : 'jour'}</dd></div>
+        <div><dt>Chants dans le recueil</dt><dd>${esc(songs.length)}</dd></div>
+        <div><dt>Chants favoris</dt><dd>${esc(nbFavs)}</dd></div>
+      </dl>` : ''}
     </div>
     <div class="pg-section">
-      ${pgSectionHead('Parcours d\'apprentissage')}
+      ${pgSectionHead('Parcours d\'apprentissage', 'parcours')}
       <ul class="pg-modules">${modules}</ul>
     </div>
     <div class="pg-section">
-      ${pgSectionHead('Réalisations')}
-      <p class="pg-note">${esc(earned.length)} objectif(s) atteint(s) sur ${esc(Progress.BADGES.length)}.</p>
+      ${pgSectionHead('Réalisations', 'badges', pgMore.badges)}
+      <p class="pg-note">${esc(earned.length)} objectif(s) atteint(s) sur ${esc(Progress.BADGES.length)}. Touchez un badge pour savoir comment le gagner.</p>
       ${pgBadgesHTML(earned)}
+      ${pgMore.badges ? `<ul class="pg-badge-list">${Progress.BADGES.map(b => `
+        <li class="${earned.includes(b.id) ? 'is-earned' : ''}"><strong>${esc(b.titre)}</strong>
+          <span>${esc(b.description)}</span>
+          <em>${earned.includes(b.id) ? 'Gagné' : 'À débloquer'}</em></li>`).join('')}</ul>` : ''}
     </div>`;
+
+  // « Voir tout » : détail de l'aperçu, liste des badges, ou les Leçons.
+  document.getElementById('view-progres').querySelectorAll('[data-seeall]').forEach(b =>
+    b.addEventListener('click', () => {
+      const what = b.dataset.seeall;
+      if (what === 'parcours') { renderLecons(); showView('view-lecons'); return; }
+      pgMore[what] = !pgMore[what];
+      pgRender();
+    }));
+  // Un badge touché dit comment on le gagne (l'info-bulle n'existe pas au doigt).
+  const badges = document.querySelector('#view-progres .pg-badges');
+  if (badges) {
+    badges.addEventListener('click', e => {
+      const li = e.target.closest('[data-badge]');
+      const b = li && Progress.BADGES.find(x => x.id === li.dataset.badge);
+      if (b) prToast(`${b.titre} : ${b.description}`);
+    });
+  }
+  const reset = document.getElementById('pg-reset');
+  if (reset) {
+    reset.addEventListener('click', () => {
+      if (!confirm('Remettre à zéro le niveau, les points, la série, les leçons et les badges ?\nVos chants ne sont pas touchés.')) return;
+      const state = Progress.load();
+      Progress.save({ profile: { prenom: state.profile.prenom, avatar: state.profile.avatar }, progress: null });
+      pgEdit = false;
+      pgAvatarDraft = null;
+      pgRender();
+      prToast('Progrès remis à zéro');
+    });
+  }
 
   const edit = document.getElementById('pg-edit');
   if (edit) edit.addEventListener('click', () => { pgEdit = true; pgAvatarDraft = null; pgRender(); });
@@ -1761,7 +2413,7 @@ function renderProgres() {
     .then(r => (r.ok ? r.json() : null))
     .then(data => {
       if (!data || !Array.isArray(data.songs) || songs.length) return;
-      songs = data.songs;
+      songs = sanitizeSongs(data.songs);
       saveSongs();
       const listeVisible = !document.getElementById('view-list').classList.contains('hidden');
       const accueilVisible = !document.getElementById('view-accueil').classList.contains('hidden');
@@ -1772,11 +2424,19 @@ function renderProgres() {
 })();
 
 /* ---------- Démarrage ---------- */
-document.getElementById('nav-accueil').addEventListener('click', () => { renderAccueil(); showView('view-accueil'); });
-document.getElementById('nav-partitions').addEventListener('click', () => { renderList(); showView('view-list'); });
-document.getElementById('nav-pratique').addEventListener('click', () => { renderPratique(); showView('view-pratique'); });
-document.getElementById('nav-lecons').addEventListener('click', () => { renderLecons(); showView('view-lecons'); });
-document.getElementById('nav-progres').addEventListener('click', () => { renderProgres(); showView('view-progres'); });
+// Changer d'onglet depuis l'éditeur demande d'abord s'il faut perdre les
+// modifications en cours ; un onglet rouvert repart toujours du haut.
+const navTo = (fn) => () => {
+  if (!confirmLeaveEditor()) return;
+  fn();
+  window.scrollTo(0, 0);
+  histPush();
+};
+document.getElementById('nav-accueil').addEventListener('click', navTo(() => { renderAccueil(); showView('view-accueil'); }));
+document.getElementById('nav-partitions').addEventListener('click', navTo(() => { renderList(); showView('view-list'); }));
+document.getElementById('nav-pratique').addEventListener('click', navTo(() => { renderPratique(); showView('view-pratique'); }));
+document.getElementById('nav-lecons').addEventListener('click', navTo(() => { renderLecons(); showView('view-lecons'); }));
+document.getElementById('nav-progres').addEventListener('click', navTo(() => { renderProgres(); showView('view-progres'); }));
 bindAudioDelegation(document.getElementById('view-song'));
 bindAudioDelegation(document.getElementById('view-chords'));
 bindAudioDelegation(document.getElementById('view-pratique'));   // clavier sonore de la Pratique
@@ -1788,5 +2448,12 @@ showSplash();
 /* ---------- PWA ---------- */
 if ('serviceWorker' in navigator
     && (location.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(location.hostname))) {
+  // Une version était déjà installée : quand la nouvelle prend la main, on le
+  // dit (les fichiers déjà chargés restent ceux de l'ancienne jusqu'à la
+  // prochaine ouverture). Au tout premier lancement, rien à annoncer.
+  const dejaInstallee = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (dejaInstallee) prToast('Mise à jour installée : rouvrez l\'app pour en profiter');
+  });
   navigator.serviceWorker.register('./sw.js').catch(() => {});
 }

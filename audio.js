@@ -230,6 +230,9 @@
     const beatsPerBar = Number.isFinite(o.beatsPerBar) && o.beatsPerBar > 0
       ? Math.floor(o.beatsPerBar) : 4;
     const onBeat = typeof o.onBeat === 'function' ? o.onBeat : null;
+    // shouldClick(beatIndex) → false coupe le SON de ce temps (l'affichage et
+    // onBeat continuent) : métronome muet, ou audible pendant le seul décompte.
+    const shouldClick = typeof o.shouldClick === 'function' ? o.shouldClick : null;
 
     let running = false;
     let timer = null;
@@ -243,7 +246,11 @@
       if (!ctx) { stop(); return; }
       while (nextTime < ctx.currentTime + LOOKAHEAD) {
         const barBeat = beatIndex % beatsPerBar;
-        const v = playClick({ when: nextTime, accent: barBeat === 0, ctx });
+        let audible = true;
+        if (shouldClick) {
+          try { audible = !!shouldClick(beatIndex); } catch (e) { audible = true; }
+        }
+        const v = audible ? playClick({ when: nextTime, accent: barBeat === 0, ctx }) : null;
         if (v) voices.push(v);
         if (onBeat) {
           const idx = beatIndex, bb = barBeat;

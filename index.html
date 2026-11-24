@@ -4,7 +4,14 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PianoChords</title>
+<meta name="description" content="Cantiques avec accords en français, transposition, diagrammes de piano et leçons d'accompagnement. Fonctionne hors ligne.">
 <link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="PianoChords">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="theme-color" content="#0c1233">
 <style>
   /* ===========================================================
@@ -172,7 +179,27 @@
     transition: border-color .2s, box-shadow .2s;
   }
   .card:hover { border-color: rgba(94, 162, 255, .5); box-shadow: var(--shadow), var(--glow); }
-  .card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .card-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .card-head-side { display: flex; align-items: center; gap: 4px; flex: none; }
+  /* étoile de favori */
+  .star-btn {
+    width: 36px; height: 36px; padding: 0; flex: none; border-radius: 50%;
+    background: none; border: 1px solid transparent; color: var(--muted);
+    font-family: inherit; font-size: 1.3em; line-height: 1; cursor: pointer;
+    transition: color .2s, text-shadow .2s;
+  }
+  .star-btn:hover { color: #ffcf5e; }
+  .star-btn.is-on { color: #ffcf5e; text-shadow: 0 0 10px rgba(255, 207, 94, .6); }
+  /* puces cliquables (tags) et filtres de la liste */
+  .chip-btn { font-family: inherit; line-height: inherit; cursor: pointer; transition: border-color .2s, color .2s; }
+  .chip-btn:hover { border-color: rgba(94, 162, 255, .55); color: #d5dcff; }
+  .filter-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: -6px 0 14px; }
+  .filter-chip { padding: 6px 14px; font-size: 0.85em; min-height: 34px; }
+  .filter-chip.is-on {
+    background: var(--grad); border-color: transparent; color: #fff; font-weight: 700;
+    box-shadow: var(--glow);
+  }
+  .list-count { margin-left: auto; }
   .card-title { margin: 0; font-size: 1.05em; cursor: pointer; overflow-wrap: anywhere; color: var(--ink); }
   .card-title:hover { color: var(--link); }
   .card-author { margin: 0; color: var(--muted); font-size: 0.9em; }
@@ -192,8 +219,12 @@
     padding-left: 14px; border-left: 4px solid transparent;
     border-image: linear-gradient(180deg, #8a63ff 0%, #3d7bff 100%) 1;
   }
-  .line { min-height: 1.3em; }
-  .seg { display: inline-block; vertical-align: bottom; white-space: pre; }
+  /* une ligne trop longue se replie ENTRE deux mots ; la suite est en retrait */
+  .line { min-height: 1.3em; padding-left: 1.4em; text-indent: -1.4em; }
+  .line-plain { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .seg { display: inline-block; vertical-align: bottom; white-space: pre; text-indent: 0; }
+  /* moitiés d'un mot coupé par un accord : jamais séparées par un retour à la ligne */
+  .wgroup { display: inline-block; vertical-align: bottom; white-space: nowrap; text-indent: 0; }
   .chord, .chord-slot { display: block; font-weight: 700; min-height: 1.5em; }
   .chord {
     color: var(--chord-ink); background: var(--accent-bg); border-radius: 6px;
@@ -383,8 +414,32 @@
   .pg-sechead { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin: 0 0 10px; }
   .pg-seeall {
     background: none; border: none; padding: 4px 0; color: var(--link);
-    font-family: inherit; font-size: 0.85em; font-weight: 600; cursor: default;
+    font-family: inherit; font-size: 0.85em; font-weight: 600; cursor: pointer;
+    border-radius: 8px; min-height: 32px;
   }
+  .pg-seeall:hover { text-decoration: underline; }
+  /* détail déplié par « Voir tout » */
+  .pg-details {
+    margin: 12px 0 0; display: grid; gap: 8px;
+    background: var(--card); border: 1px solid var(--border); border-radius: var(--r);
+    padding: 14px 16px; box-shadow: var(--shadow);
+  }
+  .pg-details div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+  .pg-details dt { color: var(--muted); font-size: 0.9em; }
+  .pg-details dd { margin: 0; font-weight: 700; white-space: nowrap; }
+  .pg-badge[data-badge] { cursor: pointer; }
+  .pg-badge-list { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 8px; }
+  .pg-badge-list li {
+    background: var(--card); border: 1px solid var(--border); border-radius: var(--r-s);
+    padding: 10px 14px; display: grid; grid-template-columns: 1fr auto; gap: 2px 12px;
+  }
+  .pg-badge-list li span { grid-column: 1; color: var(--muted); font-size: 0.85em; }
+  .pg-badge-list li em {
+    grid-column: 2; grid-row: 1 / span 2; align-self: center;
+    font-style: normal; font-size: 0.8em; font-weight: 700; color: var(--muted); white-space: nowrap;
+  }
+  .pg-badge-list li.is-earned em { color: var(--link); }
+  .pg-reset { align-self: flex-start; font-size: 0.85em; font-family: inherit; cursor: pointer; }
   .pg-note { margin: -4px 0 12px; color: var(--muted); font-size: 0.85em; }
 
   .pg-card {
@@ -548,11 +603,25 @@
   .pr-iconbtn:hover { border-color: rgba(94, 162, 255, .55); box-shadow: var(--glow); }
   .pr-iconbtn svg { width: 20px; height: 20px; }
   .pr-dots {
-    flex: none; width: 44px; height: 44px;
+    flex: none; width: 44px; height: 44px; min-height: 44px; padding: 0;
     display: flex; align-items: center; justify-content: center;
     background: var(--card-2); border: 1px solid var(--border-strong);
     border-radius: 14px; color: var(--muted); font-size: 1.2em; font-weight: 700;
+    font-family: inherit; cursor: pointer;
+    transition: border-color .2s, box-shadow .2s, color .2s;
   }
+  .pr-dots:hover { border-color: rgba(94, 162, 255, .55); box-shadow: var(--glow); }
+  .pr-dots[aria-expanded="true"] { border-color: #4f7dff; color: #fff; box-shadow: var(--glow); }
+  /* options de pratique (⋮) : mesure, clic, décompte */
+  .pr-options {
+    display: flex; flex-direction: column; gap: 10px; margin: 0 0 14px;
+    background: var(--card); border: 1px solid var(--border); border-radius: var(--r);
+    padding: 12px 16px; box-shadow: var(--shadow);
+  }
+  .pr-opt-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .pr-opt-label { color: var(--muted); font-size: 0.9em; }
+  .pr-opt-choices { display: flex; gap: 6px; }
+  .pr-opt-n { min-width: 46px; padding: 10px 0; }
   .pr-pickers { align-items: flex-end; margin-bottom: 12px; }
   .pr-pickers label { display: flex; flex-direction: column; gap: 6px; color: var(--muted); font-size: 0.9em; }
   .pr-pickers select {
@@ -641,11 +710,15 @@
   .pr-consigne-title { margin: 0 0 2px; font-weight: 700; }
   .pr-consigne-note { margin: 0; color: var(--muted); font-size: 0.9em; }
   .pr-check {
-    flex: none; margin-left: auto; width: 44px; height: 44px; border-radius: 50%;
-    background: var(--grad); color: #fff;
+    flex: none; margin-left: auto; width: 44px; height: 44px; min-height: 44px; padding: 0;
+    border: none; border-radius: 50%;
+    background: var(--grad); color: #fff; font-family: inherit; cursor: pointer;
     display: flex; align-items: center; justify-content: center;
     box-shadow: 0 0 16px rgba(61, 123, 255, .5);
+    transition: filter .2s, transform .1s;
   }
+  .pr-check:hover { filter: brightness(1.1); }
+  .pr-check:active { transform: scale(.94); }
   .pr-check svg { width: 20px; height: 20px; }
 
   /* barre transport : tuile BPM · ⏮ ▶ ⏭ · tuile Main gauche */
@@ -884,6 +957,69 @@
     box-shadow: var(--glow);
   }
 
+  /* --- Chant : outils, précédent/suivant, volet d'accord, défilement --- */
+  .song-tools { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 14px; }
+  .tool-btn { display: inline-flex; align-items: center; gap: 6px; }
+  .tool-btn svg { width: 16px; height: 16px; flex: none; }
+  .tool-btn.is-on {
+    border-color: #4f7dff; color: #fff;
+    box-shadow: 0 0 14px rgba(61, 123, 255, .45), inset 0 0 0 1px rgba(94, 162, 255, .35);
+  }
+  .tool-btn.is-on .tool-star { color: #ffcf5e; }
+  .song-nav { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
+  .song-nav-btn { display: flex; flex-direction: column; gap: 2px; text-align: left; min-width: 0; }
+  .song-nav-next { text-align: right; align-items: flex-end; }
+  .song-nav-dir { color: var(--muted); font-size: 0.8em; }
+  .song-nav-title { font-weight: 700; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* volet de diagramme : fixé en bas, le chant reste visible au-dessus */
+  .diagram-panel.sheet {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 25;
+    margin: 0 auto; max-width: 900px; max-height: 62vh;
+    overflow-y: auto; overscroll-behavior: contain;
+    border-radius: var(--r) var(--r) 0 0; border-bottom: none;
+    border-color: rgba(94, 162, 255, .35);
+    box-shadow: 0 -14px 40px rgba(3, 6, 20, .75);
+  }
+  .diagram-panel.sheet .diag-head {
+    position: sticky; top: -16px; z-index: 2; gap: 10px;
+    margin: -16px -18px 8px; padding: 10px 18px;
+    background: var(--card); border-bottom: 1px solid var(--border);
+  }
+  /* commande flottante du défilement automatique */
+  .scrollbar {
+    position: fixed; right: 16px; bottom: 16px; z-index: 26;
+    display: flex; align-items: center; gap: 8px; padding: 8px;
+    background: rgba(13, 20, 52, .97); border: 1px solid rgba(94, 162, 255, .45);
+    border-radius: 16px; box-shadow: var(--shadow), var(--glow);
+  }
+  .scrollbar-speed { min-width: 5.4em; text-align: center; font-weight: 700; font-size: 0.9em; }
+  .scrollbar-stop {
+    display: flex; align-items: center; justify-content: center;
+    background: var(--grad); border-color: transparent; color: #fff;
+  }
+  .scrollbar-stop svg { width: 18px; height: 18px; }
+
+  /* --- Éditeur : outils du corps --- */
+  .ed-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: -6px; }
+
+  /* --- Accueil : chiffres du jour --- */
+  .home-stats { list-style: none; margin: 0 0 4px; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .home-stat {
+    position: relative; display: flex; align-items: center; gap: 10px; min-width: 0;
+    background: var(--card); border: 1px solid var(--border); border-radius: var(--r);
+    padding: 10px 12px; box-shadow: var(--shadow);
+  }
+  .home-stat .pg-tile-icon { flex: none; width: 36px; height: 36px; }
+  .home-stat .pg-tile-icon svg { width: 20px; height: 20px; }
+  .home-stat-main { display: flex; flex-direction: column; min-width: 0; }
+  .home-stat-main strong { font-size: 0.95em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .home-stat-main small { color: var(--muted); font-size: 0.75em; }
+  .home-star { color: #ffcf5e; }
+
+  /* --- Leçons : indice du jeu, révision --- */
+  .lg-hint.is-warn { color: var(--warn-ink); }
+  .lg-replay { margin-top: 14px; }
+
   /* ===========================================================
      Mobile (≤ 720px) : barre basse à icônes en traits + trait
      indicateur lumineux, cartes pleine largeur, cibles ≥ 44px.
@@ -979,6 +1115,40 @@
     .pg-badges { grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 12px 8px; }
     .pg-hex { width: 64px; height: 72px; }
     .pg-hex-in svg { width: 28px; height: 28px; }
+    /* nouveautés : cibles au doigt, volet et commande au-dessus de la barre basse */
+    .star-btn { width: 44px; height: 44px; }
+    .filter-chip { min-height: 40px; }
+    .song-tools .tool-btn { flex: 1 1 auto; justify-content: center; }
+    .diagram-panel.sheet { bottom: calc(71px + env(safe-area-inset-bottom, 0px)); max-height: 58vh; }
+    .diagram-panel.sheet .diag-head { top: -14px; margin: -14px -14px 8px; padding: 8px 14px; }
+    .scrollbar { right: auto; left: 50%; transform: translateX(-50%); bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
+    .home-stats { gap: 8px; }
+    .home-stat { flex-direction: column; text-align: center; gap: 4px; padding: 10px 4px; }
+    .home-stat-main { align-items: center; max-width: 100%; }
+    .home-stat-main strong { font-size: 0.85em; max-width: 100%; }
+    .pr-opt-row { gap: 8px; }
+  }
+
+  /* ===========================================================
+     Impression d'un chant : noir sur blanc, sans les commandes.
+     =========================================================== */
+  @media print {
+    :root { color-scheme: light; }
+    body { background: #fff !important; color: #000; }
+    .topbar, .toolbar, .song-tools, .song-actions, .song-nav, .btn, .scrollbar,
+    .sheet, .toast, #splash { display: none !important; }
+    main { max-width: none; padding: 0; }
+    .song-head h1 { color: #000; }
+    .card-author, .meta { color: #333; }
+    .chip { background: none; border-color: #999; color: #333; }
+    .song-body {
+      background: none; border: none; box-shadow: none; color: #000;
+      padding: 0; overflow: visible; font-size: 11pt !important;
+    }
+    .song-body::before { display: none; }
+    .chord { color: #000; background: none; box-shadow: none; padding: 0; }
+    .block { break-inside: avoid; }
+    .block.refrain { border-image: none; border-left: 3px solid #000; }
   }
 </style>
 </head>
