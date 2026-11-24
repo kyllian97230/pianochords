@@ -1,0 +1,2 @@
+# Les lanceurs Windows gardent des fins de ligne Windows, quel que soit le poste.
+*.bat text eol=crlf
