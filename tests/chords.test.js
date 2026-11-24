@@ -225,6 +225,56 @@ check('add9 notes', Chords.chordPositions(Chords.parseChord('Doadd9'), 0)[0].not
 check('add9 sans doigté (écart injouable)', Chords.chordPositions(Chords.parseChord('Doadd9'), 0)[0].fingering, null);
 check('chordPositions null-safe', Chords.chordPositions(null, 0), null);
 
+// --- écritures courantes des grilles de louange ---
+check('Dsus = sus4', Chords.chordPositions(Chords.parseChord('Dsus'), 0)[0].notes, [2, 7, 9]);
+check('Amin = La mineur', Chords.chordPositions(Chords.parseChord('Amin'), 0)[0].notes, [9, 12, 16]);
+check('Emin7', Chords.parseChord('Emin7'), { root: 4, suffix: 'min7', bass: null });
+check('G7sus', Chords.chordPositions(Chords.parseChord('G7sus'), 0)[0].notes, [7, 12, 14, 17]);
+check('Cmaj9 : 5 sons, fondamentale seule', Chords.chordPositions(Chords.parseChord('Cmaj9'), 0).length, 1);
+check('Cadd2 : 4 sons renversables', Chords.chordPositions(Chords.parseChord('Cadd2'), 0).length, 4);
+check('Solsus transposé', Chords.renderChord(Chords.parseChord('Solsus'), 2, false), 'Lasus');
+check('grille avec sus et min reconnue', Chords.isChordLine('Dsus  Amin  G'), true);
+check('toujours refusé : suffixe inconnu', Chords.parseChord('Csusx'), null);
+
+// --- note à la basse d'une position ---
+check('majeur : fondamentale, tierce, quinte',
+  [0, 1, 2].map(i => Chords.bassDegreeName('', i)), ['fondamentale', 'tierce', 'quinte']);
+check('septième : 3e renversement = septième à la basse', Chords.bassDegreeName('7', 3), 'septième');
+check('sus4 : 1er renversement = quarte à la basse', Chords.bassDegreeName('sus4', 1), 'quarte');
+check('sus2 : 1er renversement = seconde à la basse', Chords.bassDegreeName('sus2', 1), 'seconde');
+check('sixte : 3e renversement = sixte à la basse', Chords.bassDegreeName('6', 3), 'sixte');
+check('dim7 : 3e renversement = septième (diminuée) à la basse', Chords.bassDegreeName('dim7', 3), 'septième');
+check('position ou suffixe inconnus : vide', [Chords.bassDegreeName('zz', 0), Chords.bassDegreeName('', 9)], ['', '']);
+
+// --- marqueurs de refrain ChordPro ---
+const cp = Chords.parseBody('couplet\n{soc}\nrefrain\n{eoc}\nsuite\n{Start_Of_Chorus}\nencore\n{end_of_chorus}');
+check('ChordPro : {soc}/{eoc} et la forme longue', cp.map(b => b.refrain), [false, true, false, true]);
+
+// --- lineAtoms : retour à la ligne propre ---
+const texts = (line) => Chords.lineAtoms(Chords.parseLine(line)).map(g => g.map(a => a.text));
+check('ligne sans accord : un atome par mot', texts('À genoux devant toi'), [['À '], ['genoux '], ['devant '], ['toi']]);
+check('la tête porte l\'accord sur assez de mots',
+  texts('[Sol]À toi la [Do]gloire'), [['À toi '], ['la '], ['gloire']]);
+check('accord au milieu d\'un mot : les deux moitiés restent groupées',
+  texts('pour l\'é[Ré]terni[Sol]té !'), [['pour '], ['l\'é', 'terni', 'té !']]);
+check('accord seul puis accord', texts('[Sol] [Do]mot'), [[' '], ['mot']]);
+check('accords sans texte', texts('[Sol][Do]'), [[''], ['']]);
+const atomes = Chords.lineAtoms(Chords.parseLine('[Sol]À toi [Do]la'));
+check('l\'atome de tête garde son segment (accord)', atomes[0][0].seg.chordRaw, 'Sol');
+check('les atomes suivants n\'ont pas d\'accord', atomes.length === 2 && atomes[1][0].seg.chordRaw, 'Do');
+check('longueur d\'étiquette fournie : tête élargie',
+  Chords.lineAtoms(Chords.parseLine('[Sol]À toi la gloire'), () => 8).map(g => g[0].text), ['À toi la ', 'gloire']);
+check('le texte est intégralement conservé',
+  texts('  [Sol]À  toi,   la [Do]gloi[Ré]re  ').flat().join(''), '  À  toi,   la gloire  ');
+check('lineAtoms null-safe', Chords.lineAtoms(null), []);
+
+// --- recherche ---
+check('normalizeText : accents et casse', Chords.normalizeText('Éternel RÉDEMPTEUR'), 'eternel redempteur');
+check('normalizeText : ligatures et apostrophes', Chords.normalizeText('Cœur d’amour'), "coeur d'amour");
+check('normalizeText null-safe', Chords.normalizeText(null), '');
+check('plainLyrics : sans accords ni marqueurs',
+  Chords.plainLyrics('[Sol]À toi la [Do]gloire\n{refrain}\n[Ré]Brillant\n{fin}'), 'À toi la gloire\nBrillant');
+
 // --- BILAN ---
 console.log(`${passed} réussite(s), ${failed} échec(s)`);
 if (failed) process.exit(1);

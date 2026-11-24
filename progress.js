@@ -60,14 +60,39 @@
     return { streak: 1, lastDay: todayISO };
   }
 
-  function defaultProfile() {
-    return { prenom: 'Pianiste', avatar: '🎹', xp: 0, streak: 0, lastDay: null };
+  // Date LOCALE d'un objet Date, au format 'YYYY-MM-DD'. La série de jours se
+  // compte sur le calendrier de l'utilisateur : avec la date UTC, une pratique
+  // du soir aux Antilles (UTC−4) tombait déjà « le lendemain ».
+  function localISO(date) {
+    const d = date instanceof Date && Number.isFinite(date.getTime()) ? date : new Date();
+    const p2 = (n) => String(n).padStart(2, '0');
+    return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate());
   }
+
+  // Série À AFFICHER aujourd'hui : la série enregistrée ne retombe qu'à la
+  // pratique suivante ; sans cette lecture, « 5 jours » resterait affiché
+  // après deux semaines sans jouer.
+  function currentStreak(streak, lastDayISO, todayISO) {
+    const cur = toCount(streak);
+    const last = dayNumber(lastDayISO), today = dayNumber(todayISO);
+    if (last === null || today === null) return cur;
+    const gap = today - last;
+    return gap === 0 || gap === 1 ? cur : (gap < 0 ? cur : 0);
+  }
+
+  function defaultProfile() {
+    return { prenom: 'Pianiste', avatar: '🎹', xp: 0, streak: 0, bestStreak: 0, lastDay: null };
+  }
+
+  const MODULE_IDS = ['accords', 'rythmes', 'progressions', 'pratique'];
 
   function defaultProgress() {
     return {
       modules: { accords: 0, rythmes: 0, progressions: 0, pratique: 0 },
       totals: { accords: 12, rythmes: 6, progressions: 8, pratique: 10 },
+      // items faits, par module : indices triés (le compteur `modules` en est
+      // la longueur). C'est ce qui permet de cocher le 5e item sans le 1er.
+      faits: { accords: [], rythmes: [], progressions: [], pratique: [] },
       lecons: 0, tempsPratiqueMin: 0, badges: [],
     };
   }
@@ -95,7 +120,7 @@
   const BADGE_RULES = {
     'premier-pas': (p) => p.xp > 0,
     'premiere-pratique': (p, g) => g.tempsPratiqueMin >= 1,
-    'serie-3': (p) => p.streak >= 3,
+    'serie-3': (p) => p.bestStreak >= 3,
     'premiere-lecon': (p, g) => g.lecons >= 1,
     'niveau-3': (p) => levelForXp(p.xp).level >= 3,
     'module-complet': (p, g) => Object.keys(g.modules).some(k => g.modules[k] >= g.totals[k]),
@@ -147,6 +172,8 @@
     if (typeof raw.avatar === 'string' && raw.avatar.trim()) p.avatar = raw.avatar;
     p.xp = toCount(raw.xp);
     p.streak = toCount(raw.streak);
+    // meilleure série jamais atteinte : au moins la série en cours
+    p.bestStreak = Math.max(toCount(raw.bestStreak), p.streak);
     p.lastDay = dayNumber(raw.lastDay) === null ? null : raw.lastDay;
     return p;
   }
@@ -162,10 +189,29 @@
         if (Number.isFinite(raw.totals[k]) && raw.totals[k] > 0) g.totals[k] = Math.floor(raw.totals[k]);
       }
     }
+    // Items faits : on réconcilie la liste d'indices et l'ancien compteur.
+    // Une sauvegarde d'avant (compteur seul) coche les premiers items, comme
+    // l'affichait l'ancienne version ; la liste et le compteur restent d'accord.
+    for (const k of Object.keys(g.modules)) {
+      const total = g.totals[k];
+      const brut = isPlainObject(raw.faits) && Array.isArray(raw.faits[k]) ? raw.faits[k] : [];
+      const set = new Set(brut.filter(i => Number.isInteger(i) && i >= 0 && i < total));
+      for (let i = 0; i < total && set.size < Math.min(g.modules[k], total); i++) set.add(i);
+      g.faits[k] = Array.from(set).sort((a, b) => a - b);
+      g.modules[k] = Math.max(g.modules[k], g.faits[k].length);
+    }
     g.lecons = toCount(raw.lecons);
     g.tempsPratiqueMin = toCount(raw.tempsPratiqueMin);
     if (Array.isArray(raw.badges)) g.badges = raw.badges.filter(b => typeof b === 'string');
     return g;
+  }
+
+  // Premier item pas encore fait d'un module (−1 si tout est fait ou module inconnu).
+  function nextItem(progress, moduleId) {
+    const g = mergeProgress(progress);
+    if (!Object.prototype.hasOwnProperty.call(g.modules, moduleId)) return -1;
+    for (let i = 0; i < g.totals[moduleId]; i++) if (!g.faits[moduleId].includes(i)) return i;
+    return -1;
   }
 
   /* -----------------------------------------------------------------------
@@ -178,7 +224,7 @@
      Le compteur ne dépasse jamais son total (rejouer un module déjà terminé
      ne redonne ni leçon ni XP), et un module inconnu laisse tout intact.
      ----------------------------------------------------------------------- */
-  function applyItemDone(progress, moduleId) {
+  function applyItemDone(progress, moduleId, index) {
     const g = mergeProgress(progress);        // normalise ET copie : rien n'est muté
     const known = typeof moduleId === 'string'
       && Object.prototype.hasOwnProperty.call(g.modules, moduleId);
@@ -188,7 +234,14 @@
     if (before >= total) {
       return { progress: g, done: before, total, moduleComplete: false, xp: 0 };
     }
-    const done = before + 1;
+    // Item visé : celui demandé s'il est valide, sinon le premier pas encore fait.
+    const libre = () => { for (let i = 0; i < total; i++) if (!g.faits[moduleId].includes(i)) return i; return -1; };
+    const idx = Number.isInteger(index) && index >= 0 && index < total ? index : libre();
+    if (idx < 0 || g.faits[moduleId].includes(idx)) {
+      return { progress: g, done: before, total, moduleComplete: false, xp: 0 };   // déjà fait
+    }
+    g.faits[moduleId] = g.faits[moduleId].concat(idx).sort((a, b) => a - b);
+    const done = Math.max(before + 1, g.faits[moduleId].length);
     g.modules[moduleId] = done;
     const moduleComplete = done >= total;
     if (moduleComplete) g.lecons += 1;
@@ -230,9 +283,9 @@
   // L'XP est ajoutée DANS le même save() que la progression (plutôt qu'en
   // appelant addXp, qui relirait puis réécrirait le stockage) : une seule
   // écriture, donc aucun risque d'état à moitié enregistré.
-  function completeItem(moduleId) {
+  function completeItem(moduleId, index) {
     const state = load();
-    const r = applyItemDone(state.progress, moduleId);
+    const r = applyItemDone(state.progress, moduleId, index);
     state.progress = r.progress;
     state.profile.xp += r.xp;
     save(state);
@@ -245,6 +298,7 @@
     state.profile.xp += XP_EVENTS.practiceSession;
     const st = updateStreak(state.profile.streak, state.profile.lastDay, todayISO);
     state.profile.streak = st.streak;
+    state.profile.bestStreak = Math.max(toCount(state.profile.bestStreak), st.streak);
     state.profile.lastDay = st.lastDay;
     state.progress.tempsPratiqueMin += toCount(minutes);
     return save(state);
@@ -252,8 +306,8 @@
 
   const Progress = {
     XP_EVENTS, PROFILE_KEY, PROGRESS_KEY,
-    levelThreshold, levelForXp, dayNumber, updateStreak,
-    defaultProfile, defaultProgress, applyItemDone,
+    levelThreshold, levelForXp, dayNumber, updateStreak, localISO, currentStreak,
+    defaultProfile, defaultProgress, applyItemDone, nextItem, MODULE_IDS,
     BADGES, earnedBadges,
     load, save, addXp, completeItem, practiceDone,
   };

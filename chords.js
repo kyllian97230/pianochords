@@ -7,10 +7,14 @@
     ['c', 0], ['d', 2], ['e', 4], ['f', 5], ['g', 7], ['a', 9], ['b', 11],
   ];
 
-  // Liste blanche assumée : °, min, M seul, bb/x (doubles altérations), 7b9… ne sont pas reconnus.
+  // Liste blanche assumée : °, M seul, bb/x (doubles altérations), 7b9… ne sont pas reconnus.
+  // « sus », « min », « min7 », « 7sus », « maj9 » et « add2 » sont les écritures
+  // courantes des grilles de louange collées depuis le web : sans elles l'accord
+  // restait « non reconnu » et n'était donc pas transposé.
   const SUFFIXES = new Set(['', 'm', '2', '4', '5', '6', '7', '9', '11', '13',
     'm6', 'm7', 'm9', 'maj7', 'M7', '7M', 'sus2', 'sus4', '7sus4',
-    'dim', 'dim7', 'aug', '+', 'add9', 'm7b5']);
+    'dim', 'dim7', 'aug', '+', 'add9', 'm7b5',
+    'sus', 'min', 'min7', '7sus', 'maj9', 'add2']);
 
   function mod12(n) { return ((n % 12) + 12) % 12; }
 
@@ -110,6 +114,11 @@
     return segments;
   }
 
+  // Marqueurs de refrain : les nôtres ({refrain}/{fin}) et ceux du format
+  // ChordPro ({soc}/{eoc}, {start_of_chorus}/{end_of_chorus}), très répandu.
+  const REFRAIN_OPEN = new Set(['{refrain}', '{soc}', '{start_of_chorus}']);
+  const REFRAIN_CLOSE = new Set(['{fin}', '{eoc}', '{end_of_chorus}']);
+
   // Découpe un corps en blocs { refrain, lines } selon les marqueurs {refrain}/{fin}.
   function parseBody(corps) {
     const blocks = [];
@@ -119,12 +128,64 @@
     if (lines.length === 1 && lines[0] === '') return [];
     for (const line of lines) {
       const marker = line.trim().toLowerCase();
-      if (marker === '{refrain}') { flush(); current = { refrain: true, lines: [] }; continue; }
-      if (marker === '{fin}') { flush(); current = { refrain: false, lines: [] }; continue; }
+      if (REFRAIN_OPEN.has(marker)) { flush(); current = { refrain: true, lines: [] }; continue; }
+      if (REFRAIN_CLOSE.has(marker)) { flush(); current = { refrain: false, lines: [] }; continue; }
       current.lines.push(parseLine(line));
     }
     flush();
     return blocks;
+  }
+
+  /* -----------------------------------------------------------------------
+     lineAtoms(segments, labelLen) — prépare une ligne pour l'affichage.
+
+     Un « atome » est le plus petit morceau qui peut passer à la ligne seul :
+     un mot avec ses espaces. Le premier atome d'un segment porte l'accord et
+     prend assez de mots pour que le nom de l'accord tienne au-dessus sans
+     étirer le texte. Les atomes sont rendus par GROUPES : deux atomes sans
+     espace entre eux (accord posé au milieu d'un mot : « éterni[Sol]té »)
+     restent dans le même groupe, donc sur la même ligne à l'écran.
+     Rend [[{ seg, text }, …], …] — `seg` est le segment d'origine pour un
+     atome qui porte un accord, null sinon.
+     ----------------------------------------------------------------------- */
+  function lineAtoms(segments, labelLen) {
+    const groups = [];
+    let prevGlue = false;          // le texte précédent ne finit pas par une espace
+    for (const seg of Array.isArray(segments) ? segments : []) {
+      const text = typeof seg.text === 'string' ? seg.text : '';
+      const tokens = text.match(/\s*\S+\s*/g) || [text];
+      const hasChord = seg.chordRaw !== null && seg.chordRaw !== undefined;
+      const need = hasChord
+        ? (typeof labelLen === 'function' ? labelLen(seg) : String(seg.chordRaw).length) + 1 : 0;
+      let head = tokens.shift();
+      while (tokens.length && head.length < need) head += tokens.shift();
+      const atoms = [{ seg: hasChord ? seg : null, text: head }]
+        .concat(tokens.map(t => ({ seg: null, text: t })));
+      const glued = prevGlue && text !== '' && !/^\s/.test(text) && groups.length > 0;
+      atoms.forEach((a, i) => {
+        if (i === 0 && glued) groups[groups.length - 1].push(a);
+        else groups.push([a]);
+      });
+      prevGlue = text !== '' && !/\s$/.test(text);
+    }
+    return groups;
+  }
+
+  // Texte ramené à sa forme de recherche : minuscules, sans accents ni ligatures.
+  // « Éternel », « eternel » et « ÉTERNEL » se retrouvent donc tous.
+  function normalizeText(s) {
+    return String(s ?? '')
+      .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .replace(/œ/gi, 'oe').replace(/æ/gi, 'ae').replace(/[’‘`]/g, "'")
+      .toLowerCase();
+  }
+
+  // Paroles seules d'un corps : sans les accords entre crochets ni les marqueurs.
+  function plainLyrics(corps) {
+    return String(corps || '').replace(/\r\n?/g, '\n').split('\n')
+      .filter(l => !/^\s*\{[^}]*\}\s*$/.test(l))
+      .map(l => l.replace(/\[[^\]]*\]/g, ''))
+      .join('\n');
   }
 
   // Vrai si tous les jetons non vides de la ligne sont des accords reconnus.
@@ -185,7 +246,25 @@
     'aug': [0, 4, 8], '+': [0, 4, 8], 'add9': [0, 4, 7, 14],
     '9': [0, 4, 7, 10, 14], 'm9': [0, 3, 7, 10, 14], 'm7b5': [0, 3, 6, 10],
     '11': [0, 5, 7, 10], '13': [0, 4, 7, 10, 21],
+    'sus': [0, 5, 7], 'min': [0, 3, 7], 'min7': [0, 3, 7, 10], '7sus': [0, 5, 7, 10],
+    'maj9': [0, 4, 7, 11, 14], 'add2': [0, 2, 4, 7],
   };
+
+  // Nom de la note qui se trouve À LA BASSE d'une position (0 = fondamentale,
+  // 1 = 1er renversement…). Calculé sur l'intervalle réel : dans un sus4, le
+  // 1er renversement a la QUARTE à la basse, pas la tierce.
+  function bassDegreeName(suffix, inversion) {
+    const iv = CHORD_INTERVALS[suffix];
+    if (!iv || !Number.isInteger(inversion) || inversion < 0 || inversion >= iv.length) return '';
+    const d = iv[inversion] % 12;
+    if (d === 0) return 'fondamentale';
+    if (d === 1 || d === 2) return 'seconde';
+    if (d === 3 || d === 4) return 'tierce';
+    if (d === 5) return 'quarte';
+    if (d <= 8) return 'quinte';
+    if (d === 9) return suffix === 'dim7' ? 'septième' : 'sixte';
+    return 'septième';
+  }
 
   // Doigtés main droite standard.
   function fingeringFor(n, inversion) {
@@ -223,7 +302,7 @@
     return positions;
   }
 
-  const Chords = { mod12, parseNote, parseChord, SUFFIXES, noteName, keyUsesFlats, renderChord, KEYS, parseLine, parseBody, isChordLine, gridToBrackets, CHORD_INTERVALS, chordPositions };
+  const Chords = { mod12, parseNote, parseChord, SUFFIXES, noteName, keyUsesFlats, renderChord, KEYS, parseLine, parseBody, isChordLine, gridToBrackets, CHORD_INTERVALS, chordPositions, bassDegreeName, lineAtoms, normalizeText, plainLyrics };
   if (typeof module !== 'undefined' && module.exports) module.exports = Chords;
   else (typeof window !== 'undefined' ? window : globalThis).Chords = Chords;
 })();

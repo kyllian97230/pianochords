@@ -64,10 +64,11 @@ check('série incohérente un même jour : au moins 1',
 
 // --- Valeurs par défaut ---
 check('profil par défaut', Progress.defaultProfile(),
-  { prenom: 'Pianiste', avatar: '🎹', xp: 0, streak: 0, lastDay: null });
+  { prenom: 'Pianiste', avatar: '🎹', xp: 0, streak: 0, bestStreak: 0, lastDay: null });
 check('progression par défaut', Progress.defaultProgress(), {
   modules: { accords: 0, rythmes: 0, progressions: 0, pratique: 0 },
   totals: { accords: 12, rythmes: 6, progressions: 8, pratique: 10 },
+  faits: { accords: [], rythmes: [], progressions: [], pratique: [] },
   lecons: 0, tempsPratiqueMin: 0, badges: [],
 });
 check('défauts recréés à chaque appel (pas d\'objet partagé)',
@@ -214,6 +215,60 @@ check('compteur de module au-delà du total : badge quand même',
 // --- cohérence avec la tuile « Objectifs atteints » de l'écran Progrès ---
 check('nombre de badges gagnés ≤ taille de la table',
   Progress.earnedBadges(pAvant, gAvant).length <= Progress.BADGES.length, true);
+
+/* =========================================================================
+   Date locale, série affichée, meilleure série
+   ========================================================================= */
+check('localISO : date locale, mois et jour sur deux chiffres',
+  Progress.localISO(new Date(2026, 0, 5, 23, 59)), '2026-01-05');
+check('localISO : tard le soir reste le même jour (pas de bascule UTC)',
+  Progress.localISO(new Date(2026, 10, 23, 23, 30)), '2026-11-23');
+check('localISO : date invalide = aujourd\'hui, sans exception',
+  /^\d{4}-\d{2}-\d{2}$/.test(Progress.localISO(new Date(NaN))), true);
+
+check('série affichée : pratique du jour', Progress.currentStreak(4, '2026-08-17', '2026-08-17'), 4);
+check('série affichée : pratique d\'hier, encore vivante', Progress.currentStreak(4, '2026-08-16', '2026-08-17'), 4);
+check('série affichée : deux jours sans jouer, retombée à 0', Progress.currentStreak(4, '2026-08-15', '2026-08-17'), 0);
+check('série affichée : jamais pratiqué', Progress.currentStreak(0, null, '2026-08-17'), 0);
+check('série affichée : dates illisibles, valeur enregistrée', Progress.currentStreak(3, 'nope', '2026-08-17'), 3);
+
+check('meilleure série : au moins la série en cours',
+  Progress.earnedBadges({ xp: 0, streak: 3 }, undefined), ['serie-3']);
+check('badge de série gardé après une série retombée',
+  Progress.earnedBadges({ xp: 0, streak: 1, bestStreak: 5 }, undefined), ['serie-3']);
+check('meilleure série inférieure à 3 : pas de badge',
+  Progress.earnedBadges({ xp: 0, streak: 1, bestStreak: 2 }, undefined), []);
+
+/* =========================================================================
+   Items faits par indice (cocher le 5e sans le 1er)
+   ========================================================================= */
+const libreG = Progress.defaultProgress();
+const i5 = Progress.applyItemDone(libreG, 'accords', 4);
+check('item visé : le 5e est coché, pas le 1er', i5.progress.faits.accords, [4]);
+check('item visé : compteur à 1', [i5.done, i5.progress.modules.accords], [1, 1]);
+const i5bis = Progress.applyItemDone(i5.progress, 'accords', 4);
+check('item déjà fait : rien ne change', [i5bis.done, i5bis.xp, i5bis.progress.faits.accords], [1, 0, [4]]);
+const i1 = Progress.applyItemDone(i5.progress, 'accords');
+check('sans indice : le premier item pas encore fait', i1.progress.faits.accords, [0, 4]);
+check('indice hors bornes : repli sur le premier libre',
+  Progress.applyItemDone(libreG, 'accords', 99).progress.faits.accords, [0]);
+check('nextItem : premier item libre', Progress.nextItem(i1.progress, 'accords'), 1);
+check('nextItem : module terminé', Progress.nextItem({ modules: { rythmes: 6 } }, 'rythmes'), -1);
+check('nextItem : module inconnu', Progress.nextItem(libreG, 'zzz'), -1);
+check('applyItemDone avec indice est pure', libreG.faits.accords, []);
+
+// anciennes sauvegardes : compteur seul → les premiers items sont cochés
+const ancien = Progress.applyItemDone({ modules: { accords: 3 } }, 'accords', 7);
+check('ancienne sauvegarde : compteur converti en items', ancien.progress.faits.accords, [0, 1, 2, 7]);
+check('ancienne sauvegarde : compteur cohérent', ancien.progress.modules.accords, 4);
+check('faits corrompus : nettoyés (doublons, hors bornes, non entiers)',
+  Progress.applyItemDone({ faits: { rythmes: [2, 2, -1, 9, 'x', 1.5] } }, 'rythmes', 0).progress.faits.rythmes, [0, 2]);
+// dernier item fait par indice : module terminé, XP créditée
+let plein2 = Progress.defaultProgress();
+for (const i of [5, 3, 1, 0, 2]) plein2 = Progress.applyItemDone(plein2, 'rythmes', i).progress;
+const fin2 = Progress.applyItemDone(plein2, 'rythmes', 4);
+check('dernier item par indice : module terminé',
+  [fin2.done, fin2.moduleComplete, fin2.xp, fin2.progress.lecons], [6, true, Progress.XP_EVENTS.lessonDone, 1]);
 
 // --- BILAN ---
 console.log(`${passed} réussite(s), ${failed} échec(s)`);
