@@ -813,7 +813,8 @@
     position: fixed; left: 50%; bottom: 28px; z-index: 130;
     transform: translate(-50%, 10px); opacity: 0; pointer-events: none;
     background: var(--grad); color: #fff; font-weight: 700;
-    border-radius: 999px; padding: 12px 22px;
+    border-radius: 24px; padding: 12px 22px;
+    width: max-content; max-width: min(520px, calc(100vw - 32px)); text-align: center;
     box-shadow: 0 0 26px rgba(87, 97, 255, .5), var(--shadow);
     transition: opacity .25s, transform .25s;
   }
@@ -1094,7 +1095,7 @@
     .pr-bpmtile { padding: 8px; gap: 6px; }
     .pr-bpm-ic { display: none; }
     .pr-toggle { padding: 10px 14px; font-size: 0.9em; }
-    .toast { bottom: calc(84px + env(safe-area-inset-bottom, 0px)); max-width: calc(100% - 32px); text-align: center; }
+    .toast { bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
     /* Leçons : vignette un peu plus petite, actions d'item en pleine largeur */
     .lg-card { padding: 14px; gap: 12px; }
     .lg-icon { width: 50px; height: 50px; border-radius: 13px; }
@@ -1118,7 +1119,8 @@
     /* nouveautés : cibles au doigt, volet et commande au-dessus de la barre basse */
     .star-btn { width: 44px; height: 44px; }
     .filter-chip { min-height: 40px; }
-    .song-tools .tool-btn { flex: 1 1 auto; justify-content: center; }
+    .song-tools { display: grid; grid-template-columns: 1fr 1fr; }
+    .song-tools .tool-btn { justify-content: center; }
     .diagram-panel.sheet { bottom: calc(71px + env(safe-area-inset-bottom, 0px)); max-height: 58vh; }
     .diagram-panel.sheet .diag-head { top: -14px; margin: -14px -14px 8px; padding: 8px 14px; }
     .scrollbar { right: auto; left: 50%; transform: translateX(-50%); bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
@@ -1146,7 +1148,7 @@
       padding: 0; overflow: visible; font-size: 11pt !important;
     }
     .song-body::before { display: none; }
-    .chord { color: #000; background: none; box-shadow: none; padding: 0; }
+    .chord { color: #000; background: none; box-shadow: none; padding: 0 .5em 0 0; }
     .block { break-inside: avoid; }
     .block.refrain { border-image: none; border-left: 3px solid #000; }
   }

@@ -1425,7 +1425,7 @@ function renderPratique() {
         <button type="button" id="pr-opt-clic" class="pr-toggle${pr.clic ? ' active' : ''}" aria-pressed="${pr.clic}">${pr.clic ? 'Activé' : 'Coupé'}</button>
       </div>
       <div class="pr-opt-row">
-        <span class="pr-opt-label">Décompte d'une mesure avant de démarrer</span>
+        <span class="pr-opt-label">Décompte d'une mesure</span>
         <button type="button" id="pr-opt-decompte" class="pr-toggle${pr.decompte ? ' active' : ''}" aria-pressed="${pr.decompte}">${pr.decompte ? 'Activé' : 'Coupé'}</button>
       </div>
     </div>
